@@ -29,6 +29,8 @@ struct PerformedNote
   double offsetMs = 0.0;
   int pitch = 0;
   int velocity = 0;
+
+  bool operator==(const PerformedNote &) const = default;
 };
 
 /** A change of the sustain pedal in a recorded performance. */
@@ -36,6 +38,8 @@ struct PedalChange
 {
   double ms = 0.0;
   bool down = false;
+
+  bool operator==(const PedalChange &) const = default;
 };
 
 /** A recorded performance, transcribed. */
@@ -44,5 +48,7 @@ struct Performance
   std::vector<PerformedNote> notes;
   /** In time order. */
   std::vector<PedalChange> pedal;
+
+  bool operator==(const Performance &) const = default;
 };
 } // namespace dgk

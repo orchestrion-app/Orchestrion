@@ -20,6 +20,8 @@
 
 #include "GestureControllers/IGestureInput.h"
 #include "OrchestrionTypes.h"
+#include "Performance.h"
+#include "RecordingTimeline.h"
 #include <async/channel.h>
 #include <async/notification.h>
 #include <chrono>
@@ -54,6 +56,8 @@ struct NextAutoPlayEvents
    * OrchestrionSequencer::OnInputEvent): followed, as the performer is.
    */
   std::vector<std::pair<NoteEventType, int /*pitch*/>> notes;
+  /** The sustain pedal, as a performance played has it. */
+  std::optional<bool> pedal;
 };
 
 //! One raw input event of a recorded take, for replaying the performance:
@@ -87,14 +91,14 @@ struct PerformedTempo
 
 enum class JumpReason
 {
-  Rewind,   // the rewind action, or a fresh sequencer starting at the top
-  Step,     // the previous/next-note actions
-  Click,    // the user clicked an element on the page
-  LoopWrap, // the loop's end was reached: back to its start
-  ScoreEnd, // the last event was played: back to the start
-  End,      // the go-to-end action: past the last event
-  Replay,   // the replay rewinds to the take's start
-  Realign,  // the staves changed modes: back where the playing ones were
+  Rewind,    // the rewind action, or a fresh sequencer starting at the top
+  Step,      // the previous/next-note actions
+  Click,     // the user clicked an element on the page
+  LoopWrap,  // the loop's end was reached: back to its start
+  ScoreEnd,  // the last event was played: back to the start
+  End,       // the go-to-end action: past the last event
+  Replay,    // the replay rewinds to the take's start
+  Realign,   // the staves changed modes: back where the playing ones were
   Recording, // following a recording: where it is, or goes on after a skip
   GoTo,      // the Go to window: anywhere, maybe off the page
 };
@@ -190,6 +194,18 @@ public:
     notes,
   };
   virtual KeyRole RoleOfKey(int pitch) const = 0;
+
+  /**
+   * Plays the score as `performance` (a recording, transcribed) was: each
+   * note as loud as it was, the loudest of a hand's strike as loud as the
+   * gesture (the automatic player's, as performed); and, the automatic
+   * player playing, its pedal rather than the score's. None (no notes): as
+   * the score says. Returns when the performance played each part of the
+   * score, for the automatic player (IOrchestrionPlayer::SetTempoCurve);
+   * null if it plays none of it.
+   */
+  virtual std::shared_ptr<const RecordingTimeline>
+  PlayPerformance(Performance performance) = 0;
 };
 
 using IOrchestrionSequencerPtr = std::shared_ptr<IOrchestrionSequencer>;
