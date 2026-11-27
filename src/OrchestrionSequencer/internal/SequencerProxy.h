@@ -86,6 +86,8 @@ public:
   void GoToPrevNoteonTick() override;
   void GoToNextNoteonTick() override;
   KeyRole RoleOfKey(int pitch) const override;
+  std::shared_ptr<const RecordingTimeline>
+  PlayPerformance(Performance performance) override;
 
 private:
   /** Runs `task` on the sequencer, on the play thread. */

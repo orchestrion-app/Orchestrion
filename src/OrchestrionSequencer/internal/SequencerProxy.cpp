@@ -282,4 +282,31 @@ IOrchestrionSequencer::KeyRole SequencerProxy::RoleOfKey(int pitch) const
       OrchestrionSequencer::Modes{staffModes()->mode(0), staffModes()->mode(1)},
       pitch);
 }
+
+std::shared_ptr<const RecordingTimeline>
+SequencerProxy::PlayPerformance(Performance performance)
+{
+  std::vector<PerformedNote> &notes = performance.notes;
+  // On the main thread: the score's events don't change.
+  PerformancePlayback playback;
+  if (!notes.empty())
+  {
+    std::sort(notes.begin(), notes.end(),
+              [](const PerformedNote &a, const PerformedNote &b)
+              { return a.onsetMs < b.onsetMs; });
+    const std::vector<ScoreEvent> &events = m_sequencer->ScoreEvents();
+    // The tempo marked, which the recording may be near; not what the
+    // multiplier makes of it, which is how fast the recording is replayed.
+    const double multiplier = tempoMultiplier()->multiplier();
+    playback = MakePerformancePlayback(
+        events, notes,
+        AlignPerformance(events, notes,
+                         m_sequencer->NominalTicksPerMs() /
+                             (multiplier > 0.0 ? multiplier : 1.0)),
+        performance.pedal);
+  }
+  Post([performed = playback.performed](OrchestrionSequencer &sequencer)
+       { sequencer.SetPerformed(performed); });
+  return playback.timeline;
+}
 } // namespace dgk

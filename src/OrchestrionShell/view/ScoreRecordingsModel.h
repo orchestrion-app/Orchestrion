@@ -24,6 +24,7 @@
 #include "OrchestrionShell/internal/PerformanceEndWatcher.h"
 #include "OrchestrionShell/internal/RecordingSync.h"
 #include "OrchestrionShell/internal/RecordingSyncSession.h"
+#include "OrchestrionShell/internal/Transcription.h"
 #include "OrchestrionShell/internal/VideoClock.h"
 #include "actions/actionable.h"
 #include "actions/iactionsdispatcher.h"
@@ -201,10 +202,13 @@ private:
   std::optional<RecordingSync>
   readSync(const ScoreRecording &, const std::vector<PlayedBar> &bars) const;
   /**
-   * The timing the score is played with, for the player: that of the video
-   * being watched, if it has a sync, else of the first that has one.
+   * The timing the score is played with, for the player: the performance's,
+   * if one is played, else that of the video being watched, if it has a
+   * sync, else of the first that has one.
    */
   void updateTempoCurve();
+  /** The piece's performance (its transcription), for the sequencer. */
+  void playPerformance();
   /** Where the sync of the video being watched is kept; empty if nowhere. */
   QString syncPath() const;
   /** The anchors changed: saved, and told. */
@@ -226,6 +230,12 @@ private:
   double m_startSeconds = 0.0;
   std::shared_ptr<const RecordingTimeline> m_timeline;
   std::shared_ptr<const RecordingTimeline> m_tempoCurve;
+  /** The piece's performance, if it has one, as transcribed. */
+  Transcription m_transcription;
+  std::shared_ptr<const RecordingTimeline> m_performanceCurve;
+  /** What playPerformance last gave the sequencer, and which one. */
+  Performance m_performanceSent;
+  std::weak_ptr<IOrchestrionSequencer> m_performanceSequencer;
   /** Whether the player followed the video, as last told. */
   bool m_following = false;
   /** Where the video is, from what its player tells. */
