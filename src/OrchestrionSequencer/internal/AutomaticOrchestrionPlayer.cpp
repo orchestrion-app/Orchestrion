@@ -221,6 +221,7 @@ void AutomaticOrchestrionPlayer::Halt()
   // events: it ends on the main thread, once they are there.
   m_sequencer->AllNotesOff();
   m_sequencer->SetTimed(m_followRunning);
+  m_sequencer->WritePlayedLog();
   if (const unsigned replay = m_activeReplay)
     QMetaObject::invokeMethod(
         &m_mainThreadContext,
