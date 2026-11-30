@@ -526,6 +526,13 @@ NotationProducts OrchestrionSequencerFactory::CreateSequencer(
                        {tick, measure.tick().ticks(), measure.ticks().ticks()});
                  });
   sequencer->SetRepeatPasses(RepeatPasses{playedBars});
+  if (const auto path = PlayedLog::PathFromEnvironment())
+  {
+    std::vector<PlayedLog::Bar> bars;
+    ForAllMeasures(score, [&](const mu::engraving::Measure &measure, int tick)
+                   { bars.push_back({tick, measure.measureNumber() + 1}); });
+    sequencer->LogPlayed(*path, std::move(bars));
+  }
 
   return {sequencer, modifiableItems, std::move(rightHandCopy),
           std::move(leftHandCopy)};
