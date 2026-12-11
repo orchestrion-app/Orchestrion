@@ -206,6 +206,33 @@ public:
    */
   virtual std::shared_ptr<const RecordingTimeline>
   PlayPerformance(Performance performance) = 0;
+
+  /** How the performance played a note of the score. */
+  struct PerformedNoteInfo
+  {
+    /**
+     * The note played for it: its pitch (a semitone off, maybe), when, in
+     * ms into the recording, and how loud, 0 to 1. None: not played.
+     */
+    std::optional<int> pitch;
+    std::optional<double> onsetMs;
+    std::optional<float> velocity;
+    /** When its chord is struck, playing the performance, in ms. */
+    std::optional<double> strikeMs;
+    /** The performer left its chord out, in a passage they played. */
+    bool leftOut = false;
+    /**
+     * Not heard by the transcription, but supposed played, softly: its
+     * onset and velocity are a guess.
+     */
+    bool supposed = false;
+  };
+  /**
+   * How the performance played (see PlayPerformance) the note of `pitch`
+   * struck at `tick` (with repeats); none if no performance is played.
+   */
+  virtual std::optional<PerformedNoteInfo> HowPerformed(int tick,
+                                                        int pitch) const = 0;
 };
 
 using IOrchestrionSequencerPtr = std::shared_ptr<IOrchestrionSequencer>;
