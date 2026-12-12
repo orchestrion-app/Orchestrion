@@ -81,6 +81,11 @@ public:
     return m_recordingSeekRequested;
   }
   bool IsFollowing() const override { return m_following; }
+  void SetFollowingAudible(bool audible) override;
+  void SetPlayDelegate(std::function<void()> play) override
+  {
+    m_playDelegate = std::move(play);
+  }
   void
   SetTempoCurve(std::shared_ptr<const RecordingTimeline> timeline,
                 bool leavesOut) override;
@@ -200,8 +205,12 @@ private:
   RecordingClock m_clock;
   bool m_followActive = false;
   bool m_followRunning = false;
+  /** Main thread's: see SetPlayDelegate. */
+  std::function<void()> m_playDelegate;
   /** Play thread's: see SetTempoCurve. */
   bool m_tempoCurveLeavesOut = false;
+  /** Play thread's: see SetFollowingAudible. */
+  bool m_followAudible = false;
   int m_followTick = 0;
   std::optional<NextAutoPlayEvents> m_followNext;
   /**

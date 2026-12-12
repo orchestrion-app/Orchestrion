@@ -43,6 +43,12 @@ Row {
 
     signal performanceToggled()
 
+    /**
+     * Play was pressed but what it plays is still being got ready (a
+     * recording to compare with): a ring turns round the play button.
+     */
+    property bool busy: false
+
     MUI.NavigationPanel {
         id: navPanel
         name: "Playback"
@@ -83,12 +89,38 @@ Row {
 
     TransportButton {
         icon: "play.svg"
-        tooltip: qsTr("Play/Pause (Space)")
+        tooltip: root.busy ? qsTr("Getting the recording ready…")
+                           : qsTr("Play/Pause (Space)")
         navigation.name: "Play"
         navigation.panel: navPanel
         navigation.order: 3
         engaged: playbackModel.isPlaying
         onClicked: playbackModel.togglePlay()
+
+        // A quarter of a ring, going round while busy
+        Canvas {
+            anchors.fill: parent
+            anchors.margins: 1
+            visible: root.busy
+            enabled: false
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                ctx.strokeStyle = Theme.metalBright
+                ctx.lineWidth = 2.5
+                ctx.lineCap = "round"
+                ctx.beginPath()
+                ctx.arc(width / 2, height / 2, width / 2 - 2, 0, Math.PI / 2)
+                ctx.stroke()
+            }
+            RotationAnimator on rotation {
+                running: root.busy
+                from: 0
+                to: 360
+                duration: 900
+                loops: Animation.Infinite
+            }
+        }
     }
 
     TransportButton {

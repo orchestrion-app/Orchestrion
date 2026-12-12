@@ -48,7 +48,8 @@ bool noteoffsAreBeforeNoteons(const NoteEvents &notes)
 OrchestrionSynthesizerWrapper::OrchestrionSynthesizerWrapper(
     SynthFactory factory, muse::audio::AudioInputParams params)
     : m_params{std::move(params)}, m_synthFactory{std::move(factory)},
-      m_events{synthesizerFeed() ? synthesizerFeed()->connect() : nullptr}
+      m_events{synthesizerFeed() ? synthesizerFeed()->connect() : nullptr},
+      m_ear{synthesizerEar()}
 {
 }
 
@@ -193,7 +194,18 @@ OrchestrionSynthesizerWrapper::process(float *buffer,
     m_events->pop();
   }
   renderUpTo(samplesPerChannel);
-  return produced ? samplesPerChannel : 0;
+  if (!produced)
+    return 0;
+
+  // The right ear only, in mono: the piano's low notes are on the left.
+  if (m_ear && m_ear->rightEarOnly() && m_outputSpec.audioChannelCount == 2)
+    for (muse::audio::samples_t i = 0; i < samplesPerChannel; ++i)
+    {
+      float *const frame = buffer + 2 * i;
+      frame[1] = 0.7f * (frame[0] + frame[1]);
+      frame[0] = 0.0f;
+    }
+  return samplesPerChannel;
 }
 
 std::string OrchestrionSynthesizerWrapper::name() const

@@ -53,6 +53,16 @@ ScoreRecordingsModel::ScoreRecordingsModel(QObject *parent)
 
 void ScoreRecordingsModel::load()
 {
+  recordingComparison()->changed().onNotify(
+      this,
+      [this]
+      {
+        // One recording at a time.
+        if (listening())
+          stopWatching();
+        emit recordingStateChanged();
+      });
+
   performanceChoice()->changed().onNotify(this,
                                           [this]
                                           {
@@ -125,7 +135,13 @@ void ScoreRecordingsModel::subscribePlayer()
   const IOrchestrionPlayerPtr player = orchestrion()->player();
   player->RecordingSeekRequested().onReceive(
       this,
-      [this](double seconds) { emit seekRequested(m_startSeconds + seconds); },
+      [this](double seconds)
+      {
+        if (listening())
+          recordingComparison()->seek(seconds);
+        else
+          emit seekRequested(m_startSeconds + seconds);
+      },
       muse::async::Asyncable::Mode::SetReplace);
   player->PlayingChanged().onNotify(
       this,
@@ -133,10 +149,13 @@ void ScoreRecordingsModel::subscribePlayer()
       {
         const IOrchestrionPlayerPtr player = orchestrion()->player();
         // Its own playing, or the stop of its following the video (the
-        // stop button): the video stops too.
+        // stop button): the video stops too, and the recording.
         if ((player->IsPlaying() && !player->IsFollowing()) ||
             (m_following && !player->IsPlaying()))
+        {
           emit pauseRequested();
+          recordingComparison()->stop();
+        }
         if (m_following != player->IsFollowing())
         {
           m_following = player->IsFollowing();
@@ -196,6 +215,8 @@ void ScoreRecordingsModel::watch(int index)
     platformInteractive()->openUrl(m_recordings[index].url);
     return;
   }
+  // One recording at a time.
+  recordingComparison()->stop();
   m_current = index;
   loadSync();
   emit currentChanged();
@@ -276,6 +297,33 @@ void ScoreRecordingsModel::playPerformance()
       LOGW() << "The performance doesn't fit the score";
   }
   updateTempoCurve();
+  recordingComparison()->setRecording(
+      m_pieceId, m_transcription.recordingUrl, m_performanceCurve);
+}
+
+QString ScoreRecordingsModel::hearingCaption() const
+{
+  if (!listening())
+    return {};
+  QString caption;
+  switch (recordingComparison()->hearing())
+  {
+  case IRecordingComparison::Hearing::recording:
+    caption = muse::qtrc("orchestrion", "Hearing the recording");
+    break;
+  case IRecordingComparison::Hearing::orchestrion:
+    caption = muse::qtrc("orchestrion", "Hearing Orchestrion");
+    break;
+  case IRecordingComparison::Hearing::both:
+    caption = recordingComparison()->splitEars()
+                  ? muse::qtrc("orchestrion",
+                               "Hearing the recording on the left, "
+                               "Orchestrion on the right")
+                  : muse::qtrc("orchestrion",
+                               "Hearing the recording and Orchestrion");
+    break;
+  }
+  return caption + " · " + muse::qtrc("orchestrion", "A to switch");
 }
 
 QString ScoreRecordingsModel::performer() const

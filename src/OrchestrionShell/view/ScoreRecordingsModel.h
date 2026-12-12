@@ -23,6 +23,7 @@
 #include "OrchestrionShell/IPerformanceChoice.h"
 #include "OrchestrionShell/IRollsLibrary.h"
 #include "OrchestrionShell/internal/PerformanceEndWatcher.h"
+#include "OrchestrionShell/IRecordingComparison.h"
 #include "OrchestrionShell/internal/RecordingSync.h"
 #include "OrchestrionShell/internal/RecordingSyncSession.h"
 #include "OrchestrionShell/internal/Transcription.h"
@@ -65,6 +66,7 @@ class ScoreRecordingsModel : public QObject,
   dgk::Inject<muse::IPlatformInteractive> platformInteractive{this};
   dgk::Inject<IRollsLibrary> rollsLibrary{this};
   dgk::Inject<IPerformanceChoice> performanceChoice{this};
+  dgk::Inject<IRecordingComparison> recordingComparison{this};
   dgk::Inject<IOrchestrion> orchestrion{this};
   dgk::Inject<muse::IGlobalConfiguration> globalConfiguration{this};
   dgk::Inject<muse::actions::IActionsDispatcher> dispatcher{this};
@@ -122,6 +124,15 @@ class ScoreRecordingsModel : public QObject,
    */
   Q_PROPERTY(
       bool performancePlayed READ performancePlayed NOTIFY performanceChanged)
+  /**
+   * Comparing the performance with its recording (IRecordingComparison):
+   * whether its recording plays, and what is heard, for the user.
+   */
+  Q_PROPERTY(bool listening READ listening NOTIFY recordingStateChanged)
+  /** Getting it ready to play: downloaded, or decoded. */
+  Q_PROPERTY(bool recordingBusy READ recordingBusy NOTIFY recordingStateChanged)
+  Q_PROPERTY(QString hearingCaption READ hearingCaption NOTIFY
+                 recordingStateChanged)
   /** While syncing, the anchor the video is at; -1 if none. */
   Q_PROPERTY(
       int activeSyncBeat READ activeSyncBeat NOTIFY activeSyncBeatChanged)
@@ -185,6 +196,18 @@ public:
   QVariantList selectedSyncBeats() const;
   int activeSyncBeat() const { return m_activeSyncBeat; }
   bool following() const { return m_following; }
+  bool recordingBusy() const
+  {
+    const auto state = recordingComparison()->state();
+    return state == IRecordingComparison::State::downloading ||
+           state == IRecordingComparison::State::preparing;
+  }
+  bool listening() const
+  {
+    return recordingComparison()->state() ==
+           IRecordingComparison::State::comparing;
+  }
+  QString hearingCaption() const;
   QVariantMap followSpan() const { return m_followSpan; }
   QString performer() const;
   QString performanceSource() const;
@@ -207,6 +230,7 @@ signals:
   void pauseRequested();
   /** The video is to go to `seconds` (into the video, not the piece). */
   void seekRequested(double seconds);
+  void recordingStateChanged();
 
 private:
   void update();

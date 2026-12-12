@@ -164,6 +164,11 @@ void AutomaticOrchestrionPlayer::TogglePlay()
     Stop();
     return;
   }
+  if (m_playDelegate)
+  {
+    m_playDelegate();
+    return;
+  }
   m_playing = true;
   PostTempo();
   Post([this] { Start(); });
@@ -532,6 +537,19 @@ void AutomaticOrchestrionPlayer::SetRecordingClock(
   }
 }
 
+void AutomaticOrchestrionPlayer::SetFollowingAudible(bool audible)
+{
+  Post(
+      [this, audible]
+      {
+        if (audible == m_followAudible)
+          return;
+        m_followAudible = audible;
+        if (m_followRunning)
+          m_sequencer->SetSilent(!audible);
+      });
+}
+
 void AutomaticOrchestrionPlayer::SetFollowActive(bool active)
 {
   m_followActive = active && m_timeline && !m_timeline->Empty();
@@ -594,7 +612,7 @@ void AutomaticOrchestrionPlayer::UpdateFollowing()
   {
     m_followRunning = true;
     m_sequencer->SetTimed(true);
-    m_sequencer->SetSilent(true);
+    m_sequencer->SetSilent(!m_followAudible);
     m_followNext.reset();
   }
   else if (const auto last = m_timeline->SecondsAt(m_followTick))

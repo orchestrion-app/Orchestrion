@@ -48,8 +48,12 @@ Item {
     property real spaceBottom: y + height
     /** Hidden by the score shelf, which has a caption of its own. */
     property bool covered: false
+    /** A caption of the app's own, shown when a demo has none. */
+    property string otherCaption: ""
+    readonly property string caption: DemoKeys.caption.length > 0
+                                      ? DemoKeys.caption : otherCaption
 
-    property real captionOpen: DemoKeys.caption.length > 0 && !covered ? 1 : 0
+    property real captionOpen: root.caption.length > 0 && !covered ? 1 : 0
     Behavior on captionOpen {
         NumberAnimation { duration: 350; easing.type: Easing.InOutCubic }
     }
@@ -67,6 +71,7 @@ Item {
 
     DemoCaption {
         id: captionPill
+        source: root.caption
         anchors.horizontalCenter: parent.horizontalCenter
         y: root.rowsY
         maximumWidth: parent.width - 48
