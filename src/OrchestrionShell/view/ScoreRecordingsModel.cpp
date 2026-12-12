@@ -24,6 +24,7 @@
 #include "OrchestrionShell/internal/YouTubeLinks.h"
 
 #include <engraving/dom/masterscore.h>
+#include <global/translation.h>
 #include <log.h>
 #include <notation/imasternotation.h>
 #include <project/inotationproject.h>
@@ -52,6 +53,12 @@ ScoreRecordingsModel::ScoreRecordingsModel(QObject *parent)
 
 void ScoreRecordingsModel::load()
 {
+  performanceChoice()->changed().onNotify(this,
+                                          [this]
+                                          {
+                                            emit performanceChanged();
+                                            playPerformance();
+                                          });
   projectSession()->projectChanged().onNotify(this,
                                               [this]
                                               {
@@ -159,6 +166,14 @@ void ScoreRecordingsModel::update()
                    globalConfiguration()->userAppDataPath().toQString(), *id))
                .value_or(Transcription{})
          : Transcription{};
+  // Who played it: someone, even unnamed.
+  QString performer;
+  if (!m_transcription.performance.notes.empty())
+    performer = m_transcription.performer.isEmpty()
+                    ? muse::qtrc("orchestrion", "a pianist")
+                    : m_transcription.performer;
+  performanceChoice()->setPiece(id, performer);
+  emit performanceChanged();
   playPerformance();
   // Only for a piece that may have some: nobody playing their own score
   // needs the index.
@@ -245,7 +260,9 @@ void ScoreRecordingsModel::readTimeline()
 void ScoreRecordingsModel::playPerformance()
 {
   const IOrchestrionSequencerPtr sequencer = orchestrion()->sequencer();
-  const Performance &performance = m_transcription.performance;
+  // As written, the performance stands aside.
+  const Performance &performance =
+      performancePlayed() ? m_transcription.performance : Performance{};
   // The same again (the Rolls index fetched anew, say) changes nothing: sent
   // again, it would start the performance's pedal over, wherever playing is.
   if (!sequencer || sequencer != m_performanceSequencer.lock() ||
@@ -259,6 +276,30 @@ void ScoreRecordingsModel::playPerformance()
       LOGW() << "The performance doesn't fit the score";
   }
   updateTempoCurve();
+}
+
+QString ScoreRecordingsModel::performer() const
+{
+  return performanceChoice()->performer();
+}
+
+QString ScoreRecordingsModel::performanceSource() const
+{
+  QStringList parts;
+  for (const QString &part : {m_transcription.source, m_transcription.license})
+    if (!part.isEmpty())
+      parts << part;
+  return parts.join(", ");
+}
+
+bool ScoreRecordingsModel::performancePlayed() const
+{
+  return performanceChoice()->played();
+}
+
+void ScoreRecordingsModel::togglePerformance()
+{
+  performanceChoice()->toggle();
 }
 
 void ScoreRecordingsModel::updateTempoCurve()

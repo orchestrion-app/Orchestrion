@@ -20,6 +20,7 @@
 
 #include "OrchestrionSequencer/IOrchestrion.h"
 #include "OrchestrionSequencer/RecordingTimeline.h"
+#include "OrchestrionShell/IPerformanceChoice.h"
 #include "OrchestrionShell/IRollsLibrary.h"
 #include "OrchestrionShell/internal/PerformanceEndWatcher.h"
 #include "OrchestrionShell/internal/RecordingSync.h"
@@ -63,6 +64,7 @@ class ScoreRecordingsModel : public QObject,
   dgk::Inject<mu::project::IProjectSession> projectSession{this};
   dgk::Inject<muse::IPlatformInteractive> platformInteractive{this};
   dgk::Inject<IRollsLibrary> rollsLibrary{this};
+  dgk::Inject<IPerformanceChoice> performanceChoice{this};
   dgk::Inject<IOrchestrion> orchestrion{this};
   dgk::Inject<muse::IGlobalConfiguration> globalConfiguration{this};
   dgk::Inject<muse::actions::IActionsDispatcher> dispatcher{this};
@@ -106,6 +108,20 @@ class ScoreRecordingsModel : public QObject,
    * there: paused, say). Empty if nowhere.
    */
   Q_PROPERTY(QVariantMap followSpan READ followSpan NOTIFY followSpanChanged)
+  /**
+   * Who played the piece's performance (see Transcription), which the score
+   * is played as; empty if it has none.
+   */
+  Q_PROPERTY(QString performer READ performer NOTIFY performanceChanged)
+  /** Where the performance's recording is from and its licence, if known. */
+  Q_PROPERTY(QString performanceSource READ performanceSource NOTIFY
+                 performanceChanged)
+  /**
+   * Whether the score is played as performed, or as written: the
+   * performer's choice, per piece, as performed until they choose.
+   */
+  Q_PROPERTY(
+      bool performancePlayed READ performancePlayed NOTIFY performanceChanged)
   /** While syncing, the anchor the video is at; -1 if none. */
   Q_PROPERTY(
       int activeSyncBeat READ activeSyncBeat NOTIFY activeSyncBeatChanged)
@@ -154,6 +170,8 @@ public:
   /** False if nothing was selected. */
   Q_INVOKABLE bool clearSyncSelection();
   Q_INVOKABLE void deleteSyncSelection();
+  /** The score as performed, or as written: the other of the two. */
+  Q_INVOKABLE void togglePerformance();
 
   QStringList performers() const;
   bool offerShown() const;
@@ -168,6 +186,9 @@ public:
   int activeSyncBeat() const { return m_activeSyncBeat; }
   bool following() const { return m_following; }
   QVariantMap followSpan() const { return m_followSpan; }
+  QString performer() const;
+  QString performanceSource() const;
+  bool performancePlayed() const;
 
 signals:
   void recordingsChanged();
@@ -178,6 +199,7 @@ signals:
   void activeSyncBeatChanged();
   void followingChanged();
   void followSpanChanged();
+  void performanceChanged();
   /**
    * The performer is playing, or the score is being played: the video isn't
    * to play over them.

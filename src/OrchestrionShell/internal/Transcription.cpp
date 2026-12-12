@@ -38,6 +38,18 @@ QString TranscriptionPath(const QString &userDataPath, const QString &pieceId)
   return userDataPath + "/performances/" + pieceId + ".json";
 }
 
+std::optional<QString> TranscriptionPerformer(const QString &path)
+{
+  QFile file{path};
+  if (!file.open(QIODevice::ReadOnly))
+    return std::nullopt;
+  const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+  if (root.value("version").toInt() != kTranscriptionVersion ||
+      root.value("notes").toArray().isEmpty())
+    return std::nullopt;
+  return root.value("performer").toString();
+}
+
 std::optional<Transcription> ReadTranscription(const QString &path)
 {
   QFile file{path};

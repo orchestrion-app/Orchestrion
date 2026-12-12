@@ -201,6 +201,7 @@ Item {
         function onShownCountChanged() { priorityTimer.restart() }
         function onCloseRequested() { root.shown = false }
         function onRecentOnlyChanged() { Qt.callLater(root.focusCurrent, true) }
+        function onFeatureFilterChanged() { Qt.callLater(root.focusCurrent, true) }
     }
 
     // The search is kept from one opening to the next, each view's its own
@@ -396,6 +397,9 @@ Item {
     readonly property int opusX: rhythmX - opusWidth
     readonly property int titleWidth:
         (showsColumns ? opusX : flick.rowWidth) - titleX
+    // Whether a filter leaves scores out (the search aside).
+    readonly property bool filtered: model.recentOnly || model.performedOnly
+                                     || model.onVideoOnly
 
     FontLoader {
         id: titleFont
@@ -708,6 +712,7 @@ Item {
         required property int rhythm
         required property int notes
         required property url videoFrame
+        required property string performer
         required property int index
         // The index of its section.
         property int section: 0
@@ -938,7 +943,9 @@ Item {
             // may run over them.
             width: (card.tutorial ? card.width - root.titleX : root.titleWidth)
                    - 2 * root.cellPadding
-                   - (card.tutorial ? 0 : root.videoGlyphSize + 8)
+                   - (card.tutorial ? 0 : (root.videoGlyphSize + 8)
+                      * Math.max(1, (videoGlyph.visible ? 1 : 0)
+                                    + (performerGlyph.visible ? 1 : 0)))
             spacing: 4
 
             Text {
@@ -1073,6 +1080,28 @@ Item {
                 text: card.current
                       ? qsTr("A newer version is available: open another score to update this one")
                       : qsTr("A newer version is available: click to update")
+            }
+        }
+
+        // A performance the automatic player can play it as: who played it,
+        // while hovered. Left of the video glyph, if there is one.
+        MetalGlyph {
+            id: performerGlyph
+            visible: card.performer.length > 0 && !card.tutorial
+            x: (videoGlyph.visible ? videoGlyph.x - 8
+                                   : root.titleX + root.titleWidth - root.cellPadding)
+               - width
+            anchors.verticalCenter: parent.verticalCenter
+            width: root.videoGlyphSize
+            height: width
+            source: "qrc:/icons/player/performer.svg"
+            hovered: performerHover.hovered
+            HoverHandler {
+                id: performerHover
+            }
+            OrchestrionToolTip {
+                visible: performerHover.hovered
+                text: qsTr("Hear it as %1 plays it").arg(card.performer)
             }
         }
 
@@ -1225,8 +1254,9 @@ Item {
                             searchField.width
                             + (root.tutorialsOnly
                                ? 0
-                               : recentToggle.width + fileLink.width + folderLink.width
-                                 + onlineLink.width + 4 * spacing)
+                               : recentToggle.width + performedToggle.width
+                                 + onVideoToggle.width + fileLink.width + folderLink.width
+                                 + onlineLink.width + 6 * spacing)
                             + (backLink.visible ? backLink.width + spacing : 0))
             spacing: 12
             // blockGap under the title's letters, which end above the
@@ -1352,6 +1382,28 @@ Item {
                 checked: root.model.recentOnly
                 onClicked: root.model.recentOnly = !root.model.recentOnly
             }
+            // Only the scores the automatic player can play as performed
+            ShelfLink {
+                id: performedToggle
+                objectName: "demo:Shelf/Performed"
+                visible: !root.tutorialsOnly
+                height: searchField.height
+                text: qsTr("With a performance")
+                checkable: true
+                checked: root.model.performedOnly
+                onClicked: root.model.performedOnly = !root.model.performedOnly
+            }
+            // Only the scores someone plays on video
+            ShelfLink {
+                id: onVideoToggle
+                objectName: "demo:Shelf/OnVideo"
+                visible: !root.tutorialsOnly
+                height: searchField.height
+                text: qsTr("With a video")
+                checkable: true
+                checked: root.model.onVideoOnly
+                onClicked: root.model.onVideoOnly = !root.model.onVideoOnly
+            }
             ShelfLink {
                 id: fileLink
                 visible: !root.tutorialsOnly
@@ -1440,7 +1492,7 @@ Item {
         readonly property bool empty: (root.tutorialsOnly ? root.model.tutorialCount
                                                           : root.model.shownCount) === 0
                                       && (root.model.query.length > 0
-                                          || !root.tutorialsOnly && root.model.recentOnly)
+                                          || !root.tutorialsOnly && root.filtered)
 
         // The columns' headings, over the rows' columns.
         Item {
@@ -1595,13 +1647,13 @@ Item {
                         readonly property bool isTutorials: kind === "tutorials"
                         readonly property bool showsAddCard: isLibrary
                             && !root.model.hasFolders && !searching
-                            && !root.model.recentOnly
+                            && !root.filtered
 
                         // A folder keeps its section while not searching,
                         // even empty: that's where its scores will come.
                         visible: isTutorials === root.tutorialsOnly
                                  && (scores.count > 0
-                                     || (isFolder && !searching && !root.model.recentOnly)
+                                     || (isFolder && !searching && !root.filtered)
                                      || showsAddCard)
                         width: parent.width
                         spacing: root.sectionLabelSpacing
@@ -1728,6 +1780,10 @@ Item {
             y: flick.y + cardsArea.topFadeHeight + 24
             text: root.tutorialsOnly
                   ? qsTr("No tutorial matches \u201C%1\u201D").arg(searchField.text)
+                  : root.model.performedOnly || root.model.onVideoOnly
+                  ? (searchField.text.length > 0
+                     ? qsTr("No score with these filters matches \u201C%1\u201D").arg(searchField.text)
+                     : qsTr("No score with these filters"))
                   : !root.model.recentOnly
                   ? qsTr("No score matches \u201C%1\u201D").arg(searchField.text)
                   : searchField.text.length > 0

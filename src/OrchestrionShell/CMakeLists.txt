@@ -11,6 +11,9 @@ set(MODULE_SRC
   internal/DemoKeys.h
   internal/Tutorials.cpp
   internal/Tutorials.h
+  internal/PerformanceChoice.cpp
+  internal/PerformanceChoice.h
+  IPerformanceChoice.h
   internal/DeviceMenuManager.cpp
   internal/DeviceMenuManager.h
   internal/OrchestrionActionController.cpp

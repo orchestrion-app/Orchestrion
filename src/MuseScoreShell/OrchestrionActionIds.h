@@ -54,6 +54,13 @@ static constexpr const char *togglePedalIndicator =
 static constexpr const char *toggleBarNumbers =
     "orchestrion-view-toggle-bar-numbers";
 
+/**
+ * View menu and the transport row: the open piece as its performance was
+ * played, or as written (see IPerformanceChoice).
+ */
+static constexpr const char *togglePerformance =
+    "orchestrion-toggle-performance";
+
 /** View ▸ Go to…: a bar, a beat, a landmark (see GoToModel). */
 static constexpr const char *goTo = "orchestrion-go-to";
 static constexpr const char *goToUri = "orchestrion://go-to";

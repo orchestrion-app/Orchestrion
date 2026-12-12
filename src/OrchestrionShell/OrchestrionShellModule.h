@@ -23,6 +23,7 @@
 
 namespace dgk
 {
+class PerformanceChoice;
 class ControllerMenuManager;
 class OrchestrionUiActions;
 class PlaybackDeviceMenuManager;
@@ -70,5 +71,6 @@ private:
   const std::shared_ptr<OrchestrionCommands> m_orchestrionCommands;
   const std::shared_ptr<SleepInhibitor> m_sleepInhibitor;
   const std::shared_ptr<RollsLibrary> m_rollsLibrary;
+  const std::shared_ptr<PerformanceChoice> m_performanceChoice;
 };
 } // namespace dgk
