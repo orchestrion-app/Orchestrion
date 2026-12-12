@@ -31,7 +31,8 @@
         {"command": "command://orchestrion/next",  "sequences": ["Right"]},
         {"command": "command://playback/loop-toggle",  "sequences": ["Ctrl+L"], "autorepeat": false},
         {"command": "command://orchestrion/loop-in",  "sequences": ["I"], "autorepeat": false},
-        {"command": "command://orchestrion/loop-out",  "sequences": ["O"], "autorepeat": false}
+        {"command": "command://orchestrion/loop-out",  "sequences": ["O"], "autorepeat": false},
+        {"command": "command://orchestrion/hear-next",  "sequences": ["A"], "autorepeat": false}
       ]
     },
     {

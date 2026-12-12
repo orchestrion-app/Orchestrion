@@ -28,6 +28,8 @@ import Orchestrion.OrchestrionShell 1.0
 Rectangle {
     id: root
 
+    /** What it says: a demo's caption, unless given another. */
+    property string source: DemoKeys.caption
     /** The widest it may be. */
     property real maximumWidth: Infinity
     readonly property int horizontalPadding: 24
@@ -44,7 +46,7 @@ Rectangle {
         anchors.centerIn: parent
         width: Math.min(implicitWidth, root.maximumWidth - 2 * root.horizontalPadding)
         // Kept while fading out
-        property string shown: DemoKeys.caption
+        property string shown: root.source
         text: shown
         color: Theme.metalBright
         font.pixelSize: 28
@@ -52,10 +54,10 @@ Rectangle {
         horizontalAlignment: Text.AlignHCenter
 
         Connections {
-            target: DemoKeys
-            function onCaptionChanged() {
-                if (DemoKeys.caption.length > 0) {
-                    caption.shown = DemoKeys.caption
+            target: root
+            function onSourceChanged() {
+                if (root.source.length > 0) {
+                    caption.shown = root.source
                 }
             }
         }

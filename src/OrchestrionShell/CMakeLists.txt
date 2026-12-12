@@ -36,6 +36,8 @@ set(MODULE_SRC
   internal/PlaybackDeviceMenuManager.h
   internal/PerformanceEndWatcher.cpp
   internal/PerformanceEndWatcher.h
+  internal/PerformanceRecording.cpp
+  internal/PerformanceRecording.h
   internal/RecordingSync.cpp
   internal/RecordingSync.h
   internal/RecordingSyncSession.cpp
@@ -93,6 +95,8 @@ set(MODULE_SRC
   view/TutorialOfferModel.h
   view/ScoreShelfHintModel.cpp
   view/ScoreShelfHintModel.h
+  view/RecordingComparisonModel.cpp
+  view/RecordingComparisonModel.h
   view/ScoreRecordingsModel.cpp
   view/ScoreRecordingsModel.h
   view/ScoreShelfModel.cpp
@@ -101,6 +105,7 @@ set(MODULE_SRC
   IOrchestrionUiActions.h
   ITutorials.h
   IRollsLibrary.h
+  IRecordingComparison.h
   IOpenRequests.h
   RollsLink.h
   OrchestrionShellModule.cpp
@@ -112,6 +117,9 @@ set(MODULE_INCLUDE
   ${vst3sdk_SOURCE_DIR}
 )
 
+# A performance's recording, listened to (PerformanceRecording).
+set(MODULE_LINK Qt6::Multimedia)
+
 if (OS_IS_WIN)
   # SleepInhibitor.cpp includes <windows.h>, whose macros (e.g. wingdi.h's ABSOLUTE) break
   # engraving headers included later in the same unity source.
@@ -120,9 +128,9 @@ if (OS_IS_WIN)
   )
 elseif (OS_IS_LIN)
   find_package(Qt6 REQUIRED COMPONENTS DBus)
-  set(MODULE_LINK Qt6::DBus)
+  list(APPEND MODULE_LINK Qt6::DBus)
 elseif (OS_IS_MAC)
-  set(MODULE_LINK "-framework IOKit" "-framework AppKit")
+  list(APPEND MODULE_LINK "-framework IOKit" "-framework AppKit")
   list(APPEND MODULE_SRC
     view/MacOSWindowChrome.h
     view/MacOSWindowChrome.mm

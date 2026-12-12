@@ -205,6 +205,19 @@ void OrchestrionActionController::init()
   dispatcher()->reg(this, actionIds::togglePerformance,
                     [this] { performanceChoice()->toggle(); });
 
+  dispatcher()->reg(this, actionIds::showRecordingComparison,
+                    [this]
+                    {
+                      // One window: brought forward if already open
+                      muse::UriQuery query(actionIds::recordingComparisonUri);
+                      if (interactive()->isOpened(query.uri()).val)
+                      {
+                        interactive()->raise(query);
+                        return;
+                      }
+                      query.addParam("modal", muse::Val(false));
+                      interactive()->open(query);
+                    });
   dispatcher()->reg(this, actionIds::goTo,
                     [this]
                     {
@@ -217,6 +230,23 @@ void OrchestrionActionController::init()
                       }
                       query.addParam("modal", muse::Val(false));
                       interactive()->open(query);
+                    });
+  dispatcher()->reg(this, actionIds::compareRecording,
+                    [this]
+                    {
+                      recordingComparison()->setSwitchedOn(
+                          !recordingComparison()->switchedOn());
+                    });
+  using Hearing = IRecordingComparison::Hearing;
+  dispatcher()->reg(this, actionIds::hearNext,
+                    [this]
+                    {
+                      const auto comparison = recordingComparison();
+                      // Only while comparing: the key is free otherwise.
+                      if (!comparison->switchedOn())
+                        return;
+                      comparison->setHearing(static_cast<Hearing>(
+                          (static_cast<int>(comparison->hearing()) + 1) % 3));
                     });
 
   dispatcher()->reg(this, actionIds::toggleBarNumbers,

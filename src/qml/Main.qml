@@ -352,8 +352,9 @@ ApplicationWindow {
                 selectedSyncBeats: scoreRecordings.selectedSyncBeats
                 // Following a video: where it is, as far as its sync tells,
                 // rather than the notes lighting up, which would claim more.
+                // Not a performance's recording: its notes are aligned.
                 followSpan: scoreRecordings.followSpan
-                highlightNotes: !scoreRecordings.following
+                highlightNotes: !scoreRecordings.following || scoreRecordings.listening
                 onSyncBeatClicked: function(beat, add) {
                     scoreRecordings.selectSyncBeat(beat, add)
                 }
@@ -896,6 +897,9 @@ ApplicationWindow {
                         // Till it has faded out, which is when the script takes
                         // its caption away
                         covered: scoreShelf.visible
+                        // Comparing the performance with its recording:
+                        // what is heard.
+                        otherCaption: scoreRecordings.hearingCaption
                     }
 
                     // A while after a score opens, until taken up or closed:
@@ -1076,6 +1080,7 @@ ApplicationWindow {
                                 performancePlayed: scoreRecordings.performancePlayed
                                 performanceSource: scoreRecordings.performanceSource
                                 onPerformanceToggled: scoreRecordings.togglePerformance()
+                                busy: scoreRecordings.recordingBusy
                             }
                         }
 

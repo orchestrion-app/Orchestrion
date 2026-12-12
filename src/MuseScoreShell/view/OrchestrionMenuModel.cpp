@@ -736,7 +736,12 @@ muse::uicomponents::MenuItem *OrchestrionMenuModel::makeDevelopmentMenu()
           gradingItem, makeSeparator(), takeRecordingItem,
           makeMenuItem(actionIds::replayTake,
                        muse::TranslatableString("appshell/menu/development",
-                                                "&Replay a take…"))},
+                                                "&Replay a take…")),
+          makeSeparator(),
+          makeMenuItem(actionIds::showRecordingComparison,
+                       muse::TranslatableString(
+                           "appshell/menu/development",
+                           "&Compare with the recording…"))},
       "menu-orchestrion-development");
 }
 #endif
