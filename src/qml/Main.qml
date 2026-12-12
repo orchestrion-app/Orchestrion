@@ -590,6 +590,11 @@ ApplicationWindow {
                                 onTriggered: scoreShelfModel.copyPath(scoreShelfModel.currentPath)
                             }
                         }
+                        // Whose performance the score is played as, while it
+                        // is (PlaybackButton switches it).
+                        credit: scoreRecordings.performancePlayed
+                                ? qsTr("as played by %1").arg(scoreRecordings.performer)
+                                : ""
                     }
 
                     // While a recording of the score is watched: room for
@@ -1067,6 +1072,10 @@ ApplicationWindow {
                             PlaybackButton {
                                 id: playbackRow
                                 navigationSection: controlsNavSection
+                                performer: scoreRecordings.performer
+                                performancePlayed: scoreRecordings.performancePlayed
+                                performanceSource: scoreRecordings.performanceSource
+                                onPerformanceToggled: scoreRecordings.togglePerformance()
                             }
                         }
 

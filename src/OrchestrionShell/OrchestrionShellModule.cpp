@@ -30,6 +30,7 @@
 #include "internal/OrchestrionStartupScenario.h"
 #include "internal/OrchestrionUiActions.h"
 #include "internal/OrchestrionUiContextResolver.h"
+#include "internal/PerformanceChoice.h"
 #include "internal/PlaybackDeviceMenuManager.h"
 #include "internal/RollsLibrary.h"
 #include "internal/SleepInhibitor.h"
@@ -53,9 +54,9 @@
 #include "view/TempoModel.h"
 #include "view/ScoreAttributionModel.h"
 #include "view/ScoreHeadingModel.h"
+#include "view/ScoreRecordingsModel.h"
 #include "view/ScoreShelfHintModel.h"
 #include "view/ScoreShelfModel.h"
-#include "view/ScoreRecordingsModel.h"
 #include "view/TutorialOfferModel.h"
 #include "view/VirtualKeyboardModel.h"
 
@@ -83,7 +84,8 @@ OrchestrionShellModule::OrchestrionShellModule()
       m_orchestrionCommands{
           std::make_shared<OrchestrionCommands>(m_demoCursor, m_demoKeys)},
       m_sleepInhibitor{std::make_shared<SleepInhibitor>()},
-      m_rollsLibrary{std::make_shared<RollsLibrary>()}
+      m_rollsLibrary{std::make_shared<RollsLibrary>()},
+      m_performanceChoice{std::make_shared<PerformanceChoice>()}
 {
 }
 
@@ -102,6 +104,8 @@ void OrchestrionShellModule::registerExports()
   globalIoc()->registerExport<IOpenRequests>(moduleName(),
                                              std::make_shared<OpenRequests>());
   globalIoc()->registerExport<ITutorials>(moduleName(), m_tutorials);
+  globalIoc()->registerExport<IPerformanceChoice>(moduleName(),
+                                                  m_performanceChoice);
 }
 
 void OrchestrionShellModule::registerUiTypes()
@@ -237,6 +241,7 @@ void OrchestrionShellModule::onContextInit(
     return;
   m_orchestrionEventProcessor->init();
   m_orchestrionUiActions->init();
+  m_performanceChoice->init();
   m_orchestrionActionController->init();
   m_orchestrionStartupScenario->init();
   m_orchestrionCommands->registerHandlers();

@@ -23,6 +23,7 @@
 #include "OrchestrionSequencer/IOrchestrion.h"
 #include "OrchestrionSequencer/IOrchestrionSequencerConfiguration.h"
 #include "OrchestrionShell/IOrchestrionUiActions.h"
+#include "OrchestrionShell/IPerformanceChoice.h"
 #include "OrchestrionSynthesis/IEffectChain.h"
 #include "muse_framework_config.h" // MUSE_APP_UNSTABLE
 #include <QWindow>
@@ -54,6 +55,7 @@ class OrchestrionMenuModel : public muse::uicomponents::AbstractMenuModel,
   dgk::Inject<IOrchestrionSequencerConfiguration> sequencerConfiguration{this};
   dgk::Inject<IEffectChain> effectChain{this};
   dgk::Inject<IOrchestrion> orchestrion{this};
+  dgk::Inject<IPerformanceChoice> performanceChoice{this};
   dgk::Inject<mu::project::IRecentFilesController> recentFilesController{this};
 
 public:

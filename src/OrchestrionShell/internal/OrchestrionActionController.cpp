@@ -202,6 +202,9 @@ void OrchestrionActionController::init()
                           !sequencerConfig()->pedalIndicatorVisible());
                     });
 
+  dispatcher()->reg(this, actionIds::togglePerformance,
+                    [this] { performanceChoice()->toggle(); });
+
   dispatcher()->reg(this, actionIds::goTo,
                     [this]
                     {

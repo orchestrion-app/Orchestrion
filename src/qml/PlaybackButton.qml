@@ -33,6 +33,16 @@ Row {
     /** The navigation section the row's panel belongs to. */
     property MUI.NavigationSection navigationSection
 
+    /**
+     * Who played the score's performance (empty: it has none), whether it is
+     * played as they did, and where their recording is from.
+     */
+    property string performer: ""
+    property bool performancePlayed: false
+    property string performanceSource: ""
+
+    signal performanceToggled()
+
     MUI.NavigationPanel {
         id: navPanel
         name: "Playback"
@@ -109,5 +119,22 @@ Row {
         navigation.order: 6
         engaged: playbackModel.isLoopEnabled
         onClicked: playbackModel.toggleLoop()
+    }
+
+    // The score as its performance was played, glowing while it is; only
+    // for a score that has one.
+    TransportButton {
+        visible: root.performer !== ""
+        icon: "performer.svg"
+        tooltip: (root.performancePlayed
+                  ? qsTr("Played as %1 plays it: click to play it as written")
+                  : qsTr("Play as %1 plays it")).arg(root.performer)
+                 + (root.performanceSource !== ""
+                    ? "\n" + qsTr("Recording: %1").arg(root.performanceSource) : "")
+        navigation.name: "Performance"
+        navigation.panel: navPanel
+        navigation.order: 7
+        engaged: root.performancePlayed
+        onClicked: root.performanceToggled()
     }
 }

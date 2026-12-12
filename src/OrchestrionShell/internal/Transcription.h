@@ -57,4 +57,10 @@ struct Transcription
 
 /** None if there is no such file, or not one this version reads. */
 std::optional<Transcription> ReadTranscription(const QString &path);
+
+/**
+ * Whether there is a transcription there, and if so who played it (empty if
+ * it doesn't say), without reading its notes into a Performance.
+ */
+std::optional<QString> TranscriptionPerformer(const QString &path);
 } // namespace dgk
