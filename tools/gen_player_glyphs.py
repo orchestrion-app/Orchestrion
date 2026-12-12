@@ -49,7 +49,9 @@ import os
 import sys
 
 from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.recordingPen import RecordingPen
 from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.svgLib.path import parse_path
 from fontTools.ttLib import TTFont
 
 FONT = "fonts/CinzelDecorative/CinzelDecorative-Regular.ttf"
@@ -459,6 +461,95 @@ def close():
             f'{ring(height=BOX)}{roman_x(mark_h)}</g>'), width
 
 
+# The performer's bow tie is adapted from "bow-tie" of Keyline Icons
+# (https://github.com/keyline-icons/keyline-icons), whose licence asks for
+# this notice to go with it: it is written into the SVG, and so is in the app
+# too.
+BOW_TIE_NOTICE = """
+Bow tie adapted from https://github.com/keyline-icons/keyline-icons
+
+MIT License
+
+Copyright (c) 2026 Keyline Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
+# Its left wing and its knot, in its box of 24 centred on (12, 12); the right
+# wing is the left's mirror.
+BOW_TIE_WING = ("M2 7.50219C2 6.34949 3.2461 5.62759 4.2461 6.20089L9.4974 9.21179"
+                "C9.8083 9.39009 10 9.72099 10 10.0794V13.9206"
+                "C10 14.279 9.8083 14.6099 9.4974 14.7882L4.2461 17.7991"
+                "C3.2461 18.3724 2 17.6505 2 16.4978V7.50219Z")
+BOW_TIE_KNOT = ("M10 10.5C10 9.67159 10.6716 9 11.5 9H12.5C13.3284 9 14 9.67159 14 10.5"
+                "V13.5C14 14.3284 13.3284 15 12.5 15H11.5C10.6716 15 10 14.3284 10 13.5V10.5Z")
+
+
+def sampled(path, steps=12):
+    """An SVG path of one closed curve, as points, its lines too."""
+    pen = RecordingPen()
+    parse_path(path, pen)
+    out = []
+    for op, args in pen.value:
+        if op == "moveTo":
+            out.append(args[0])
+        elif op in ("lineTo", "curveTo"):
+            p0, p3 = out[-1], args[-1]
+            p1, p2 = args[:2] if op == "curveTo" else (
+                [tuple(p0[j] + (p3[j] - p0[j]) * k / 3 for j in (0, 1)) for k in (1, 2)])
+            for k in range(1, steps + 1):
+                t = k / steps
+                out.append(tuple((1 - t) ** 3 * p0[j] + 3 * (1 - t) ** 2 * t * p1[j]
+                                 + 3 * (1 - t) * t * t * p2[j] + t ** 3 * p3[j]
+                                 for j in (0, 1)))
+    # Closed: the last point is the first again.
+    return [p for i, p in enumerate(out) if math.dist(p, out[i - 1]) > 1e-6]
+
+
+def pen_stroke(curve, w):
+    """A closed curve drawn with the ring's pen, centred on it: each point as
+    heavy as its direction earns."""
+    left, right = [], []
+    for i, (x, y) in enumerate(curve):
+        (ax, ay), (bx, by) = curve[i - 1], curve[(i + 1) % len(curve)]
+        d = math.hypot(bx - ax, by - ay)
+        dx, dy = (bx - ax) / d, (by - ay) / d
+        t = stroke_w(math.degrees(math.atan2(dy, dx)), w, FLOOR) / 2
+        left.append((x - dy * t, y + dx * t))
+        right.append((x + dy * t, y - dx * t))
+    return f'<path fill-rule="evenodd" d="M{pts(left)} Z M{pts(right)} Z"/>'
+
+
+def bow_tie(w=15.6, weight=W):
+    """A concert pianist's bow tie: two wings and a knot, few strokes and
+    none thin, for the score shelf, where it is smaller than on the
+    buttons."""
+    s = w / 20
+    wing, knot = ([((x - 12) * s, (y - 12) * s) for x, y in sampled(path)]
+                  for path in (BOW_TIE_WING, BOW_TIE_KNOT))
+    out = [f"<!--{BOW_TIE_NOTICE}-->"]
+    for side in (1, -1):
+        out.append(pen_stroke([(CX + side * x, CY + y) for x, y in wing], weight))
+    out.append(pen_stroke([(CX + x, CY + y) for x, y in knot], weight))
+    return "".join(out)
+
+
 def build(font):
     chevron_left = font_glyph(font, "‹", MARK_H, CX, CY, dx=-0.3)
     chevron_right = font_glyph(font, "›", MARK_H, CX, CY, dx=0.3)
@@ -483,6 +574,9 @@ def build(font):
         "help": band + font_glyph(font, "?", MARK_H, CX, CY),
         # Unringed too: a score's videos, here and in the score shelf.
         "video": video(),
+        # Ringed, though not a transport action: a score played as a pianist
+        # played it (a recording, transcribed), switched on and off.
+        "performer": band + bow_tie(),
     }
 
 
