@@ -414,13 +414,13 @@
 
       <div class="get">
         <div class="downloads">
-          <a class="dl" id="dl-win" href="https://github.com/saintmatthieu/Orchestrion/releases/latest">
+          <a class="dl" id="dl-win" href="https://github.com/orchestrion-app/Orchestrion/releases/latest">
             <strong>Windows</strong><small>instalador (.msi)</small>
           </a>
-          <a class="dl" id="dl-mac" href="https://github.com/saintmatthieu/Orchestrion/releases/latest">
+          <a class="dl" id="dl-mac" href="https://github.com/orchestrion-app/Orchestrion/releases/latest">
             <strong>macOS</strong><small>firmado y notarizado (.dmg)</small>
           </a>
-          <a class="dl" id="dl-linux" href="https://github.com/saintmatthieu/Orchestrion/releases/latest">
+          <a class="dl" id="dl-linux" href="https://github.com/orchestrion-app/Orchestrion/releases/latest">
             <strong>Linux</strong><small>AppImage</small>
           </a>
         </div>
@@ -429,7 +429,7 @@
           <button type="button" class="dl primary" id="send-link">Enviar este enlace a mi ordenador</button>
         </div>
         <p class="release-note" id="release-note">
-          Libre y gratuito (GPL-3.0) · <a href="https://github.com/saintmatthieu/Orchestrion/releases">todas las versiones</a>
+          Libre y gratuito (GPL-3.0) · <a href="https://github.com/orchestrion-app/Orchestrion/releases">todas las versiones</a>
         </p>
       </div>
 
@@ -442,13 +442,13 @@
       <footer class="site">
         <p>
           <a href="../about/" hreflang="en">Acerca de</a> ·
-          <a href="https://github.com/saintmatthieu/Orchestrion">Código fuente en GitHub</a> ·
-          <a href="https://github.com/saintmatthieu/Orchestrion/blob/master/LICENSE">Licencia GPL-3.0</a> ·
-          <a href="https://github.com/saintmatthieu/Orchestrion/issues">Informar de un problema</a>
+          <a href="https://github.com/orchestrion-app/Orchestrion">Código fuente en GitHub</a> ·
+          <a href="https://github.com/orchestrion-app/Orchestrion/blob/master/LICENSE">Licencia GPL-3.0</a> ·
+          <a href="https://github.com/orchestrion-app/Orchestrion/issues">Informar de un problema</a>
         </p>
         <p>Basado en el motor de grabado y reproducción de <a href="https://musescore.org">MuseScore</a>.</p>
         <p>Algunos grabados son de la comunidad —
-           ver las <a href="https://github.com/saintmatthieu/Orchestrion/blob/master/scores/attributions.json">atribuciones</a>.</p>
+           ver las <a href="https://github.com/orchestrion-app/Orchestrion/blob/master/scores/attributions.json">atribuciones</a>.</p>
         <p>© 2024–2026 Matthieu Hodgkinson</p>
         <p class="langs footer-langs">
           <a class="lang" href="../" hreflang="en" lang="en">EN</a>
@@ -580,7 +580,7 @@
   (function () {
     var culture = "es-ES";
 
-    fetch("https://api.github.com/repos/saintmatthieu/Orchestrion/releases/latest")
+    fetch("https://api.github.com/repos/orchestrion-app/Orchestrion/releases/latest")
       .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
       .then(function (release) {
         function link(id, suffix) {

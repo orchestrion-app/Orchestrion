@@ -96,7 +96,7 @@
     if (loaded) return;
     loaded = true;
     var culture = page.culture;
-    fetch("https://api.github.com/repos/saintmatthieu/Orchestrion/releases/latest")
+    fetch("https://api.github.com/repos/orchestrion-app/Orchestrion/releases/latest")
       .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
       .then(function (release) {
         function link(elementId, suffix) {

@@ -20,7 +20,7 @@ Built on [MuseScore](https://musescore.org)'s engraving and playback engine, wir
 
 ## Download
 
-Grab the [latest release](https://github.com/saintmatthieu/Orchestrion/releases/latest):
+Grab the [latest release](https://github.com/orchestrion-app/Orchestrion/releases/latest):
 
 - **Windows** — `.msi` installer (available in English, French and German)
 - **macOS** — signed & notarized `.dmg`
@@ -34,7 +34,7 @@ a C++20 compiler, Git LFS, and network access at configure time (MuseScore's
 `muse_deps` downloads prebuilt third-party libraries).
 
 ```bash
-git clone --recurse-submodules https://github.com/saintmatthieu/Orchestrion.git
+git clone --recurse-submodules https://github.com/orchestrion-app/Orchestrion.git
 cd Orchestrion
 git lfs pull
 

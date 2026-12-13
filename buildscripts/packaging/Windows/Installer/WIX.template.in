@@ -53,7 +53,7 @@
         <WixVariable Id="WixUIDialogBmp" Value="$(var.CPACK_WIX_UI_DIALOG)" />
         <?endif?>
 
-        <Property Id='ARPHELPLINK'>https://github.com/saintmatthieu/Orchestrion</Property>
+        <Property Id='ARPHELPLINK'>https://github.com/orchestrion-app/Orchestrion</Property>
         <Property Id='ARPURLINFOABOUT'>https://orchestrion.app/</Property>
         <!-- Properties from CMake -->
         <?include "properties.wxi"?>
