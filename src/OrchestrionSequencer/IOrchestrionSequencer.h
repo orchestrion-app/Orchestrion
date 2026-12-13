@@ -138,10 +138,10 @@ public:
   virtual muse::async::Channel<std::vector<const IChord *>>
   WrongNotes() const = 0;
   /**
-   * Sent before the position jumps to the given tick, and before the
+   * Sent before the position jumps to the given one, and before the
    * transitions batch the jump causes, with the reason for it.
    */
-  virtual muse::async::Channel<int /*tick*/, JumpReason>
+  virtual muse::async::Channel<Tick, JumpReason>
   AboutToJumpPosition() const = 0;
   /**
    * The performer's gestures (see IGestureInput), each told before what it
@@ -156,7 +156,10 @@ public:
    * when it is told. Meant to be asked while being told.
    */
   virtual std::chrono::steady_clock::time_point EventTime() const = 0;
+  /** To `tick`, without repeats: the first time it is played. */
   virtual void GoToTick(int tick, JumpReason reason) = 0;
+  /** To that pass of a repeat. */
+  virtual void GoToPosition(const Tick &, JumpReason reason) = 0;
   /**
    * Goes past the last event (JumpReason::End), where playing the score
    * through leaves it: nothing is to come, and the next note starts it over.

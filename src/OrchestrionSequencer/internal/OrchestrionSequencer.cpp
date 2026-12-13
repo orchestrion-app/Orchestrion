@@ -581,10 +581,15 @@ std::vector<TrackIndex> OrchestrionSequencer::GetAllVoices() const
   return result;
 }
 
-muse::async::Channel<int, JumpReason>
+muse::async::Channel<Tick, JumpReason>
 OrchestrionSequencer::AboutToJumpPosition() const
 {
   return m_aboutToJumpPosition;
+}
+
+void OrchestrionSequencer::SetRepeatPasses(RepeatPasses passes)
+{
+  m_repeatPasses = std::move(passes);
 }
 
 OrchestrionSequencer::~OrchestrionSequencer()
@@ -1185,8 +1190,29 @@ void OrchestrionSequencer::UpdatePedal()
 
 void OrchestrionSequencer::GoToTick(int tick, JumpReason reason)
 {
+  if (const auto first = m_repeatPasses.First(tick))
+    return GoToPosition(Tick{*first, tick}, reason);
   Jump(tick, tick, reason,
        [tick](VoiceSequencer &voice) { return voice.GoToTick(tick); });
+}
+
+void OrchestrionSequencer::GoToPosition(const Tick &tick, JumpReason reason)
+{
+  GoToTickWithRepeats(tick.withRepeats, tick.withoutRepeats, reason);
+}
+
+void OrchestrionSequencer::GoToClicked(int tick)
+{
+  const bool again = m_lastClick && m_lastClick->writtenTick == tick &&
+                     m_lastClick->arrival.nextChord == NextChordTick();
+  const auto position =
+      again ? m_repeatPasses.Next(tick, m_lastClick->arrival.tick)
+            : m_repeatPasses.Nearby(tick, WhereNow());
+  if (position)
+    GoToPosition(Tick{*position, tick}, JumpReason::Click);
+  else
+    GoToTick(tick, JumpReason::Click);
+  m_lastClick = Click{tick, m_lastJump};
 }
 
 void OrchestrionSequencer::GoToTickWithRepeats(int withRepeats,
@@ -1223,7 +1249,7 @@ void OrchestrionSequencer::Jump(
     int tick, int tickWithRepeats, JumpReason reason,
     const std::function<std::optional<ChordTransition>(VoiceSequencer &)> &move)
 {
-  m_aboutToJumpPosition.send(tick, reason);
+  m_aboutToJumpPosition.send(Tick{tickWithRepeats, tick}, reason);
   // The synthesizers cut what sounds, before the notes struck from here on.
   CutOutput();
   // The position jumps: the tempo estimate starts over — but for a loop's
@@ -1248,6 +1274,9 @@ void OrchestrionSequencer::Jump(
   }
   CutPedal();
   m_autoPlayTick = tickWithRepeats;
+  m_lastJump = {tickWithRepeats, NextChordTick()};
+  if (reason != JumpReason::Recording)
+    m_lastClick.reset();
   // A click, a rewind, ...: the performer is to be followed from there.
   ResetFollower();
 }
@@ -1270,7 +1299,11 @@ void OrchestrionSequencer::WrapLoop(
     int loopInTick, const Tick &before,
     const std::function<std::optional<Tick>()> &next)
 {
-  GoToTick(loopInTick, JumpReason::LoopWrap);
+  if (const auto start = m_repeatPasses.LoopStart(
+          loopInTick, m_loop.loopOutTick.ticks(), before.withRepeats))
+    GoToPosition(Tick{*start, loopInTick}, JumpReason::LoopWrap);
+  else
+    GoToTick(loopInTick, JumpReason::LoopWrap);
   // The performance carries on through the wrap: its tempo estimate too,
   // moved back with the position.
   const auto after = next();
@@ -1296,6 +1329,29 @@ std::vector<const VoiceSequencer *> OrchestrionSequencer::PlayingVoices() const
       for (const auto &voice : (left ? m_leftHand : m_rightHand).voices)
         voices.push_back(voice.get());
   return voices;
+}
+
+std::optional<int> OrchestrionSequencer::NextChordTick() const
+{
+  std::optional<int> next;
+  for (const auto *voice : PlayingVoices())
+    if (const IChord *chord = voice->GetFutureChord())
+    {
+      const int tick = chord->GetBeginTick().withRepeats;
+      next = std::min(next.value_or(tick), tick);
+    }
+  return next;
+}
+
+int OrchestrionSequencer::WhereNow() const
+{
+  if (NextChordTick() == m_lastJump.nextChord)
+    return m_lastJump.tick;
+  std::optional<int> struck;
+  for (const auto *voice : PlayingVoices())
+    if (const auto tick = voice->GetPreviousNoteonTick())
+      struck = std::max(struck.value_or(tick->withRepeats), tick->withRepeats);
+  return struck.value_or(m_lastJump.tick);
 }
 
 void OrchestrionSequencer::SetStaffModes(const Modes &modes)
@@ -1339,7 +1395,7 @@ void OrchestrionSequencer::OnStaffModesChanged()
   AllNotesOff();
   m_modes = modes;
   RebuildFollower();
-  GoToTick(from ? from->withoutRepeats : 0, JumpReason::Realign);
+  GoToPosition(from.value_or(Tick{0, 0}), JumpReason::Realign);
 }
 
 void OrchestrionSequencer::GoToPrevNoteonTick()

@@ -52,7 +52,7 @@ SequencerProxy::SequencerProxy(std::shared_ptr<OrchestrionSequencer> sequencer,
             });
         sequencer.AboutToJumpPosition().onReceive(
             subscriber,
-            [this](int tick, JumpReason reason) {
+            [this](const Tick &tick, JumpReason reason) {
               Relay([this, tick, reason]
                     { m_aboutToJumpPosition.send(tick, reason); });
             });
@@ -120,7 +120,10 @@ SequencerProxy::SequencerProxy(std::shared_ptr<OrchestrionSequencer> sequencer,
                     [this] { GoToTick(0, JumpReason::Rewind); });
   interactionProcessor()->itemClicked().onReceive(
       this, [this](const mu::engraving::EngravingItem *item)
-      { GoToTick(item->tick().ticks(), JumpReason::Click); });
+      {
+        Post([tick = item->tick().ticks()](OrchestrionSequencer &sequencer)
+             { sequencer.GoToClicked(tick); });
+      });
 }
 
 SequencerProxy::~SequencerProxy()
@@ -227,7 +230,7 @@ SequencerProxy::WrongNotes() const
   return m_wrongNotes;
 }
 
-muse::async::Channel<int, JumpReason>
+muse::async::Channel<Tick, JumpReason>
 SequencerProxy::AboutToJumpPosition() const
 {
   return m_aboutToJumpPosition;
@@ -237,6 +240,12 @@ void SequencerProxy::GoToTick(int tick, JumpReason reason)
 {
   Post([=](OrchestrionSequencer &sequencer)
        { sequencer.GoToTick(tick, reason); });
+}
+
+void SequencerProxy::GoToPosition(const Tick &tick, JumpReason reason)
+{
+  Post([=](OrchestrionSequencer &sequencer)
+       { sequencer.GoToPosition(tick, reason); });
 }
 
 void SequencerProxy::GoToEnd()

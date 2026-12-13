@@ -80,7 +80,7 @@ void TakeRecorder::OnSequencerChanged()
   // part of the playing.
   sequencer->AboutToJumpPosition().onReceive(
       this,
-      [this](int tick, JumpReason reason)
+      [this](const Tick &tick, JumpReason reason)
       {
         if (reason != JumpReason::LoopWrap && reason != JumpReason::ScoreEnd)
           EndTake(tick);
@@ -136,7 +136,7 @@ bool TakeRecorder::Recording() const
          orchestrion()->sequencer();
 }
 
-void TakeRecorder::EndTake(std::optional<int> tick)
+void TakeRecorder::EndTake(std::optional<Tick> tick)
 {
   if (m_take && m_take->NoteCount() > 0)
     m_takes.push_back(std::move(*m_take));
@@ -158,8 +158,11 @@ void TakeRecorder::Add(Take::Event e,
     const auto notation = projectSession()->masterNotation();
     if (const auto project = projectSession()->project())
       take.scorePath = project->path().toQString();
-    take.startTick =
-        m_nextStartTick ? *m_nextStartTick : NextChordTick().value_or(0);
+    const Tick start = m_nextStartTick
+                           ? *m_nextStartTick
+                           : NextChordTick().value_or(Tick{0, 0});
+    take.startTick = start.withoutRepeats;
+    take.startTickWithRepeats = start.withRepeats;
     take.startBar = BarAt(take.startTick);
     take.staffModes = {staffModes()->mode(0), staffModes()->mode(1)};
     take.ornamentMode = sequencerConfiguration()->ornamentMode();
@@ -182,18 +185,16 @@ void TakeRecorder::Add(Take::Event e,
   m_take->events.insert(pos, e);
 }
 
-std::optional<int> TakeRecorder::NextChordTick() const
+std::optional<Tick> TakeRecorder::NextChordTick() const
 {
   const auto sequencer = orchestrion()->sequencer();
   if (!sequencer)
     return std::nullopt;
-  std::optional<int> tick;
+  std::optional<Tick> tick;
   for (const TrackIndex &track : sequencer->GetAllVoices())
-    if (const IChord *chord = sequencer->GetNextChord(track))
-    {
-      const int t = chord->GetBeginTick().withoutRepeats;
-      tick = tick ? std::min(*tick, t) : t;
-    }
+    if (const IChord *chord = sequencer->GetNextChord(track);
+        chord && (!tick || chord->GetBeginTick() < *tick))
+      tick = chord->GetBeginTick();
   return tick;
 }
 

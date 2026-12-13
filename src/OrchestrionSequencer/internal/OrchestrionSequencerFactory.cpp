@@ -516,6 +516,14 @@ NotationProducts OrchestrionSequencerFactory::CreateSequencer(
       std::array<std::vector<ScoreNote>, 2>{GetScoreNotes({&rightHandCopy}),
                                             GetScoreNotes({&leftHandCopy})},
       firstChord));
+  std::vector<RecordingBar> playedBars;
+  ForAllMeasures(score,
+                 [&](const mu::engraving::Measure &measure, int tick)
+                 {
+                   playedBars.push_back(
+                       {tick, measure.tick().ticks(), measure.ticks().ticks()});
+                 });
+  sequencer->SetRepeatPasses(RepeatPasses{playedBars});
 
   return {sequencer, modifiableItems, std::move(rightHandCopy),
           std::move(leftHandCopy)};

@@ -73,7 +73,7 @@ void PerformanceEndWatcher::followSequencer()
   // A jump (to the end, say) isn't playing there: the end it reaches only
   // counts once the performer has struck a note since.
   sequencer->AboutToJumpPosition().onReceive(
-      this, [this](int, JumpReason) { m_performerStruck = false; },
+      this, [this](const Tick &, JumpReason) { m_performerStruck = false; },
       muse::async::Asyncable::Mode::SetReplace);
   sequencer->ChordTransitions().onReceive(
       this,

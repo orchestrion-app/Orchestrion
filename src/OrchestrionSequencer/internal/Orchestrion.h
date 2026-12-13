@@ -77,9 +77,9 @@ private:
    * Builds the sequencer for the current notation — none if there is none —
    * resuming at `resumeTick` if given.
    */
-  void rebuildSequencer(std::optional<int> resumeTick = std::nullopt);
+  void rebuildSequencer(std::optional<Tick> resumeTick = std::nullopt);
   /** Where the sequencer is to resume after a rebuild: its next chord. */
-  std::optional<int> resumeTick() const;
+  std::optional<Tick> resumeTick() const;
 
 private:
   /** What the sequencer and its players play on (see ../threading.md). */

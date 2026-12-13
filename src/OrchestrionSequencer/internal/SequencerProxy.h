@@ -76,10 +76,11 @@ public:
   muse::async::Channel<AutoPlayEvent> HandNoteEvents() const override;
   muse::async::Channel<EventVariant> MainThreadOutputEvent() const override;
   muse::async::Channel<std::vector<const IChord *>> WrongNotes() const override;
-  muse::async::Channel<int, JumpReason> AboutToJumpPosition() const override;
+  muse::async::Channel<Tick, JumpReason> AboutToJumpPosition() const override;
   muse::async::Channel<IGestureInput::Gesture> Gestures() const override;
   std::chrono::steady_clock::time_point EventTime() const override;
   void GoToTick(int tick, JumpReason reason) override;
+  void GoToPosition(const Tick &, JumpReason reason) override;
   void GoToEnd() override;
   std::optional<PerformedTempo> PerformedTempoNow() override;
   void GoToPrevNoteonTick() override;
@@ -120,7 +121,7 @@ private:
       m_transitionsChannel;
   muse::async::Channel<AutoPlayEvent> m_handNoteEvents;
   muse::async::Channel<std::vector<const IChord *>> m_wrongNotes;
-  muse::async::Channel<int, JumpReason> m_aboutToJumpPosition;
+  muse::async::Channel<Tick, JumpReason> m_aboutToJumpPosition;
   muse::async::Channel<EventVariant> m_mainThreadOutputEvent;
   muse::async::Channel<IGestureInput::Gesture> m_gestures;
 };

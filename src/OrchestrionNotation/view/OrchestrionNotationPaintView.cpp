@@ -294,7 +294,7 @@ void OrchestrionNotationPaintView::subscribe(
     OnTransitions(transitions);
 
   sequencer.AboutToJumpPosition().onReceive(this,
-                                            [this](int, JumpReason reason)
+                                            [this](const Tick &, JumpReason reason)
                                             {
                                               m_kineticScroller.stop();
                                               // The position jumps: forget the

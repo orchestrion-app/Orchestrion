@@ -38,6 +38,8 @@ set(MODULE_SRC
     internal/OrnamentSchedule.h
     RecordingTimeline.h
     internal/RecordingTimeline.cpp
+    internal/RepeatPasses.cpp
+    internal/RepeatPasses.h
     internal/PerformanceAligner.cpp
     internal/PerformanceAligner.h
     internal/PerformanceFollower.cpp

@@ -107,10 +107,10 @@ void ScoreRecordingsModel::subscribePlayer()
   if (const IOrchestrionSequencerPtr sequencer = orchestrion()->sequencer())
     sequencer->AboutToJumpPosition().onReceive(
         this,
-        [this](int tick, JumpReason reason)
+        [this](const Tick &tick, JumpReason reason)
         {
           if (m_session && reason == JumpReason::Click)
-            syncFrom(tick);
+            syncFrom(tick.withoutRepeats);
         },
         muse::async::Asyncable::Mode::SetReplace);
   const IOrchestrionPlayerPtr player = orchestrion()->player();

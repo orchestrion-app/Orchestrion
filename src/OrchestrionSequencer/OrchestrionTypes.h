@@ -238,6 +238,8 @@ struct Tick
 {
   using value_type = int;
 
+  /** The start: a channel's payload must be default-constructible. */
+  Tick() = default;
   Tick(int withRepeats, int withoutRepeats)
       : withRepeats{withRepeats}, withoutRepeats{withoutRepeats}
   {
@@ -262,8 +264,8 @@ struct Tick
   constexpr bool operator>(const Tick &rhs) const { return rhs < *this; }
   constexpr bool operator<=(const Tick &rhs) const { return !(*this > rhs); }
 
-  value_type withRepeats;
-  value_type withoutRepeats;
+  value_type withRepeats = 0;
+  value_type withoutRepeats = 0;
 };
 
 /**

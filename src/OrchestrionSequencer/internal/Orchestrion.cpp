@@ -90,17 +90,17 @@ void Orchestrion::init()
       });
 }
 
-std::optional<int> Orchestrion::resumeTick() const
+std::optional<Tick> Orchestrion::resumeTick() const
 {
-  std::optional<int> tick;
+  std::optional<Tick> tick;
   for (const auto &[track, transition] : m_sequencer->GetCurrentTransitions())
-    if (const IChord *future = GetFutureChord(transition))
-      tick = std::min(tick.value_or(INT_MAX),
-                      future->GetBeginTick().withoutRepeats);
+    if (const IChord *future = GetFutureChord(transition);
+        future && (!tick || future->GetBeginTick() < *tick))
+      tick = future->GetBeginTick();
   return tick;
 }
 
-void Orchestrion::rebuildSequencer(std::optional<int> resumeTick)
+void Orchestrion::rebuildSequencer(std::optional<Tick> resumeTick)
 {
   const auto masterNotation = projectSession()->masterNotation();
   if (!masterNotation)
@@ -163,7 +163,7 @@ void Orchestrion::rebuildSequencer(std::optional<int> resumeTick)
   else
     m_autoPlayer.reset();
   if (proxy && resumeTick)
-    proxy->GoToTick(*resumeTick, JumpReason::Rewind);
+    proxy->GoToPosition(*resumeTick, JumpReason::Rewind);
   setSequencer(proxy);
 
   // Unrolling the repeats is not a modification of the user's score.

@@ -101,8 +101,12 @@ void TakeReplayer::Start()
                        const auto sequencer = orchestrion()->sequencer();
                        if (!sequencer)
                          return Stop();
-                       sequencer->GoToTick(m_take->startTick,
-                                           JumpReason::Click);
+                       if (const auto tick = m_take->startTickWithRepeats)
+                         sequencer->GoToPosition(Tick{*tick, m_take->startTick},
+                                                 JumpReason::Click);
+                       else
+                         sequencer->GoToTick(m_take->startTick,
+                                             JumpReason::Click);
                        m_clock.start();
                        ScheduleNext();
                      });

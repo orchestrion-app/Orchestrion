@@ -50,6 +50,7 @@
 #include <vector>
 
 #include "OrchestrionCommon/OrchestrionIoc.h"
+#include "RepeatPasses.h"
 namespace dgk
 {
 /**
@@ -134,6 +135,8 @@ public:
    * SequencerProxy, which relays them to the main thread.
    */
   void SetOutputObserver(std::function<void(const EventVariant &)>);
+  /** The score's repeats; before it is used, or it is taken to have none. */
+  void SetRepeatPasses(RepeatPasses);
   using MainThreadPoster = std::function<void(std::function<void()>)>;
   /**
    * What runs tasks on the main thread for it, in order (recording a chord's
@@ -142,11 +145,19 @@ public:
    */
   void SetMainThreadPoster(MainThreadPoster);
   muse::async::Channel<std::vector<const IChord *>> WrongNotes() const;
-  muse::async::Channel<int, JumpReason> AboutToJumpPosition() const;
+  muse::async::Channel<Tick, JumpReason> AboutToJumpPosition() const;
   muse::async::Channel<IGestureInput::Gesture> Gestures() const;
   /** Sends Gestures: a gesture it is about to be given. */
   void ObserveGesture(const IGestureInput::Gesture &);
+  /** To `tick`, without repeats: the first time it is played. */
   void GoToTick(int tick, JumpReason reason);
+  /**
+   * To `tick`, without repeats, clicked on the page: in the pass of a repeat
+   * the performer is in, or near (see RepeatPasses::Nearby). Clicked again
+   * while still there, nothing played since, in the next pass.
+   */
+  void GoToClicked(int tick);
+  void GoToPosition(const Tick &, JumpReason reason);
   /**
    * To the first chord at or after `withRepeats`, in that pass of a repeat;
    * `withoutRepeats` is the same position in the score as written.
@@ -404,6 +415,13 @@ private:
                 const std::function<std::optional<Tick>()> &next);
   /** The voices of the staves not muted. */
   std::vector<const VoiceSequencer *> PlayingVoices() const;
+  /** The next of their chords, with repeats. */
+  std::optional<int> NextChordTick() const;
+  /**
+   * Where the performer is, with repeats: at the last chord struck, or,
+   * none struck since the last jump, where it went.
+   */
+  int WhereNow() const;
   /**
    * Puts the pedal where the hands want it: down when the hands that are down
    * all stand within one and the same pedal span, up when they stand in
@@ -600,9 +618,25 @@ private:
 
   muse::ValCh<std::map<TrackIndex, ChordTransition>> m_transitions;
   muse::async::Channel<AutoPlayEvent> m_handNoteEvent;
-  muse::async::Channel<int /*tick*/, JumpReason> m_aboutToJumpPosition;
+  muse::async::Channel<Tick, JumpReason> m_aboutToJumpPosition;
   muse::async::Channel<IGestureInput::Gesture> m_gestures;
   int m_autoPlayTick = 0;
+
+  RepeatPasses m_repeatPasses;
+  /** Where the last jump went, and what was next to strike there. */
+  struct Arrival
+  {
+    int tick = 0;
+    std::optional<int> nextChord;
+  };
+  Arrival m_lastJump;
+  /** The last click's, if no other jump but to follow a recording since. */
+  struct Click
+  {
+    int writtenTick = 0;
+    Arrival arrival;
+  };
+  std::optional<Click> m_lastClick;
 
   /**
    * The notation the sequencer plays, and the modes its hands were last

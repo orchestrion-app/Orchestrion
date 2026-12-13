@@ -59,7 +59,7 @@ AutomaticOrchestrionPlayer::AutomaticOrchestrionPlayer(
         m_playThreadSubscriptions = std::make_unique<muse::async::Asyncable>();
         m_sequencer->AboutToJumpPosition().onReceive(
             m_playThreadSubscriptions.get(),
-            [this](int /*tick*/, JumpReason reason)
+            [this](const Tick &, JumpReason reason)
             {
               ++m_generation;
               if (reason == JumpReason::Replay ||

@@ -39,7 +39,7 @@ FollowPlayer::FollowPlayer(OrchestrionSequencer &sequencer,
       { OnTransitions(transitions); });
   // The jump's transitions batch repopulates the ledger — also after a staff
   // changes modes, for which the sequencer jumps to where it was.
-  m_sequencer.AboutToJumpPosition().onReceive(this, [this](int, JumpReason)
+  m_sequencer.AboutToJumpPosition().onReceive(this, [this](const Tick &, JumpReason)
                                               { m_trackTargets.clear(); });
   OnTransitions(m_sequencer.GetCurrentTransitions());
 }

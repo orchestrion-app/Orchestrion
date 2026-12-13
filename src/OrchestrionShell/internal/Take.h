@@ -57,6 +57,8 @@ struct Take
   QString scorePath;
   /** Where the take starts: the tick, without repeats, the hands went to. */
   int startTick = 0;
+  /** The same with repeats, for which pass of one; none: the first. */
+  std::optional<int> startTickWithRepeats;
   /** The bar it starts in, for showing. */
   int startBar = 1;
   std::array<StaffMode, 2> staffModes{StaffMode::rhythm, StaffMode::rhythm};

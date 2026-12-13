@@ -61,19 +61,19 @@ public:
 private:
   bool Recording() const;
   /** The take under way, if any, ends; the next starts at `tick`. */
-  void EndTake(std::optional<int> tick);
+  void EndTake(std::optional<Tick> tick);
   /** `time`: when it happened, on the steady clock. */
   void Add(Take::Event, std::chrono::steady_clock::time_point time);
   void OnSequencerChanged();
   void OnNotationChanged();
   /** Where the hands strike next: the earliest of the voices' next chords. */
-  std::optional<int> NextChordTick() const;
+  std::optional<Tick> NextChordTick() const;
   int BarAt(int tick) const;
 
   std::vector<Take> m_takes;
   std::optional<Take> m_take;
   /** Where the next take starts, if known otherwise than from the hands. */
-  std::optional<int> m_nextStartTick;
+  std::optional<Tick> m_nextStartTick;
   /** When the take's first event happened. */
   std::chrono::steady_clock::time_point m_takeStart;
   bool m_paused = false;

@@ -117,7 +117,7 @@ QByteArray ToJson(const Take &take)
     }
     events.append(o);
   }
-  const QJsonObject root{
+  QJsonObject root{
       {"version", 1},
       {"score", take.scorePath},
       {"startTick", take.startTick},
@@ -129,6 +129,8 @@ QByteArray ToJson(const Take &take)
                            {"inTick", take.loopInTick},
                            {"outTick", take.loopOutTick}}},
       {"events", events}};
+  if (take.startTickWithRepeats)
+    root["startTickWithRepeats"] = *take.startTickWithRepeats;
   return QJsonDocument{root}.toJson();
 }
 
@@ -143,6 +145,8 @@ std::optional<Take> TakeFromJson(const QByteArray &json)
   Take take;
   take.scorePath = root["score"].toString();
   take.startTick = root["startTick"].toInt();
+  if (root.contains("startTickWithRepeats"))
+    take.startTickWithRepeats = root["startTickWithRepeats"].toInt();
   take.startBar = root["startBar"].toInt(1);
   const QJsonArray modes = root["staffModes"].toArray();
   for (int i = 0; i < 2 && i < modes.size(); ++i)
