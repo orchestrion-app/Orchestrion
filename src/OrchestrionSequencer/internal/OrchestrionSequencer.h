@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "OrchestrionCommon/OrchestrionIoc.h"
+#include "PedalFollower.h"
 #include "RepeatPasses.h"
 namespace dgk
 {
@@ -62,7 +63,9 @@ namespace dgk
  * modes, loop, ...) when they change.
  */
 class OrchestrionSequencer : public dgk::Injectable,
-                             public muse::async::Asyncable
+                             public muse::async::Asyncable,
+                             public std::enable_shared_from_this<
+                                 OrchestrionSequencer>
 {
   // Read once, on the main thread, as it is constructed
   dgk::Inject<mu::project::IProjectSession> projectSession{this};
@@ -478,8 +481,9 @@ private:
                 const std::function<std::optional<Tick>()> &next);
   /** The voices of the staves not muted. */
   std::vector<const VoiceSequencer *> PlayingVoices() const;
-  /** The next of their chords, with repeats. */
-  std::optional<int> NextChordTick() const;
+  /** The next of their chords (later than `after`), with repeats. */
+  std::optional<int>
+  NextChordTick(std::optional<int> after = std::nullopt) const;
   /**
    * Where the performer is, with repeats: at the last chord struck, or,
    * none struck since the last jump, where it went.
@@ -488,9 +492,20 @@ private:
   /**
    * Puts the pedal where the hands want it: down when the hands that are down
    * all stand within one and the same pedal span, up when they stand in
-   * different spans or in none, unchanged when no hand is down.
+   * different spans or in none, unchanged when no hand is down. Not if it
+   * follows a performance's (FollowPerformedPedal).
    */
   void UpdatePedal();
+  /**
+   * The hands struck these chords, not played by the automatic player:
+   * pedals as the performance did there, and until the next strike.
+   */
+  void FollowPerformedPedal(const std::map<TrackIndex, ChordTransition> &);
+  /** Makes the performance's next pedal change when it is due. */
+  void SchedulePerformedPedal();
+  void DoPedalAction(PedalFollower::Action);
+  /** No performed pedal change to come until the next strike. */
+  void ResetPedalFollower();
   /**
    * Queues the pedal event for the pedal thread. A lift supersedes a pending
    * press. A press of the score's pedalling waits until the pedal has been up
@@ -738,6 +753,11 @@ private:
   std::optional<size_t> m_nextPedalChange;
   /** Whether the automatic player pedals as the performance did. */
   bool m_pedalByPerformance = false;
+  /** The performance's pedal, when it isn't the automatic player's to play. */
+  PedalFollower m_pedalFollower;
+  /** Changes when what SchedulePerformedPedal posted no longer holds. */
+  unsigned m_pedalFollowGeneration = 0;
+  PlayThread &m_playThread;
   /**
    * Each hand's loudest note performed at its last strike that had one
    * ([0]=right, [1]=left): for a strike none of whose notes was.
