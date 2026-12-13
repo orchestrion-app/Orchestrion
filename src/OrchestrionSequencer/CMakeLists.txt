@@ -40,6 +40,8 @@ set(MODULE_SRC
     internal/GoToRequest.cpp
     RecordingTimeline.h
     internal/RecordingTimeline.cpp
+    internal/PedalFollower.cpp
+    internal/PedalFollower.h
     internal/RepeatPasses.cpp
     internal/RepeatPasses.h
     internal/PerformanceAligner.cpp

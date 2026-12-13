@@ -248,6 +248,7 @@ OrchestrionSequencer::OrchestrionSequencer(
       m_staffEvents{std::move(staffEvents)},
       m_staffNotes{std::move(staffNotes)},
       m_scoreEvents{std::move(scoreEvents)},
+      m_playThread{playThread},
       m_staffRanges{PitchRange(m_staffEvents[0]), PitchRange(m_staffEvents[1])},
       m_firstChord{firstChord},
       m_follower{playThread, [this](const FollowerThread::Followed &followed)
@@ -542,6 +543,10 @@ void OrchestrionSequencer::SetPerformed(
   m_performedLoudest = {};
   m_nextPedalChange.reset();
   m_pedalByPerformance = false;
+  ResetPedalFollower();
+  m_pedalFollower = PedalFollower{
+      m_performed ? m_performed->Pedal()
+                  : std::vector<PerformedScore::PedalAt>{}};
   // It may be down as the other performance, or the score, had it.
   if (m_pedalDown && !m_footPedalling)
     PostPedalEvent(PedalEvent{m_instrument, false});
@@ -552,6 +557,7 @@ void OrchestrionSequencer::OnPerformedPedal(bool down)
   if (m_footPedalling)
     return;
   m_pedalByPerformance = true;
+  ResetPedalFollower();
   if (down != m_pedalDown)
     // When it was changed, as a foot's: no waiting for the dampers.
     PostPedalEvent(PedalEvent{m_instrument, down}, /*byFoot=*/true);
@@ -1015,7 +1021,10 @@ void OrchestrionSequencer::OnGesture(NoteEventType type, bool isLeftHand,
             voice->GetNextMatchingTick(NoteEventType::noteOn))
           partOver = false;
   if (m_pedalDown && type == NoteEventType::noteOff && partOver)
+  {
+    ResetPedalFollower();
     PostPedalEvent(PedalEvent{m_instrument, false});
+  }
 }
 
 void OrchestrionSequencer::AllNotesOff()
@@ -1032,6 +1041,7 @@ void OrchestrionSequencer::AllNotesOff()
   // performance's from where it plays next.
   m_pedalByPerformance = false;
   m_nextPedalChange.reset();
+  ResetPedalFollower();
   // Note-offs alone don't silence a piano while the sustain pedal is down.
   if (m_pedalDown)
     CutPedal();
@@ -1273,6 +1283,7 @@ void OrchestrionSequencer::SetFootPedalling(bool on)
   if (on == m_footPedalling)
     return;
   m_footPedalling = on;
+  ResetPedalFollower();
   if (on)
   {
     // The pedal goes where the foot has it.
@@ -1357,6 +1368,8 @@ void OrchestrionSequencer::OnInputEventRecursive(NoteEventType type,
 
   SendTransitions(transitions, std::move(velocity), isLeftHand);
 
+  if (type == NoteEventType::noteOn)
+    FollowPerformedPedal(transitions);
   UpdatePedal();
 }
 
@@ -1380,7 +1393,7 @@ const IChord *GetHeldChord(const OrchestrionSequencer::HandVoices &voices)
 void OrchestrionSequencer::UpdatePedal()
 {
   // A foot pedals, or the automatic player as a performance did.
-  if (m_footPedalling || m_pedalByPerformance)
+  if (m_footPedalling || m_pedalByPerformance || !m_pedalFollower.Empty())
     return;
   // The spans, as [first, last) indices, within which every hand that is down
   // stands — a hand standing within a span when the chord it holds overlaps
@@ -1427,6 +1440,67 @@ void OrchestrionSequencer::UpdatePedal()
   // re-pedal if the pedal was down in another.
   m_pedalSpan = common->first;
   PostPedalEvent(PedalEvent{m_instrument, true});
+}
+
+void OrchestrionSequencer::FollowPerformedPedal(
+    const std::map<TrackIndex, ChordTransition> &transitions)
+{
+  // The automatic player playing the performance pedals itself.
+  if (m_footPedalling || m_pedalByPerformance || m_performanceRate ||
+      m_pedalFollower.Empty())
+    return;
+  const IChord *struck = nullptr;
+  for (const auto &[track, transition] : transitions)
+    if (const IChord *present = GetPresentChord(transition);
+        present &&
+        (!struck || struck->GetBeginTick() < present->GetBeginTick()))
+      struck = present;
+  if (!struck)
+    return;
+  DoPedalAction(m_pedalFollower.OnStrike(struck->GetBeginTick().withRepeats,
+                                         NowMs(), TicksPerMs(*struck)));
+  SchedulePerformedPedal();
+}
+
+void OrchestrionSequencer::SchedulePerformedPedal()
+{
+  const unsigned generation = ++m_pedalFollowGeneration;
+  const auto next = m_pedalFollower.NextMs();
+  if (!next)
+    return;
+  using namespace std::chrono;
+  // Rounded up: not to come before it is due.
+  const auto time =
+      m_epoch + ceil<steady_clock::duration>(duration<double, std::milli>{*next});
+  m_playThread.PostAt(
+      time,
+      [weak = weak_from_this(), generation]
+      {
+        const auto self = weak.lock();
+        if (!self || generation != self->m_pedalFollowGeneration)
+          return;
+        // A hand still to strike the chord the other has is only late.
+        self->DoPedalAction(self->m_pedalFollower.OnDue(
+            self->NowMs(),
+            self->NextChordTick(self->m_pedalFollower.StrikeTick())));
+        self->SchedulePerformedPedal();
+      });
+}
+
+void OrchestrionSequencer::DoPedalAction(PedalFollower::Action action)
+{
+  using Action = PedalFollower::Action;
+  // Pressed while down, it is lifted first.
+  if (action == Action::change || (action == Action::press && !m_pedalDown))
+    PostPedalEvent(PedalEvent{m_instrument, true});
+  else if (action == Action::lift && m_pedalDown)
+    PostPedalEvent(PedalEvent{m_instrument, false});
+}
+
+void OrchestrionSequencer::ResetPedalFollower()
+{
+  m_pedalFollower.Reset();
+  ++m_pedalFollowGeneration;
 }
 
 void OrchestrionSequencer::GoToTick(int tick, JumpReason reason)
@@ -1515,6 +1589,7 @@ void OrchestrionSequencer::Jump(
             (left ? m_leftHand : m_rightHand).voices, move));
     SendTransitions(std::move(transitions));
   }
+  ResetPedalFollower();
   CutPedal();
   m_autoPlayTick = tickWithRepeats;
   m_lastJump = {tickWithRepeats, NextChordTick()};
@@ -1576,14 +1651,16 @@ std::vector<const VoiceSequencer *> OrchestrionSequencer::PlayingVoices() const
   return voices;
 }
 
-std::optional<int> OrchestrionSequencer::NextChordTick() const
+std::optional<int>
+OrchestrionSequencer::NextChordTick(std::optional<int> after) const
 {
   std::optional<int> next;
   for (const auto *voice : PlayingVoices())
     if (const IChord *chord = voice->GetFutureChord())
     {
       const int tick = chord->GetBeginTick().withRepeats;
-      next = std::min(next.value_or(tick), tick);
+      if (!after || tick > *after)
+        next = std::min(next.value_or(tick), tick);
     }
   return next;
 }
