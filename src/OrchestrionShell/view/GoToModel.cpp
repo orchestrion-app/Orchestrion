@@ -19,6 +19,7 @@
 #include "GoToModel.h"
 
 #include "OrchestrionSequencer/GoToRequest.h"
+#include "OrchestrionSequencer/RecordingTimeline.h"
 #include "OrchestrionShell/internal/RecordingSync.h"
 
 #include <engraving/dom/jump.h>
@@ -36,6 +37,8 @@
 #include <notation/imasternotation.h>
 #include <project/inotationproject.h>
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QStringList>
 #include <QVariantMap>
 #include <cmath>
@@ -128,12 +131,21 @@ bool GoToModel::go(const QString &text)
     setError(muse::qtrc("orchestrion", "No score is open"));
     return false;
   }
-  const auto request = ParseGoTo(text.toStdString());
+  // Copied note information, pasted: the field keeps one line of it.
+  QString said = text;
+  if (const QClipboard *clipboard = QGuiApplication::clipboard())
+  {
+    const QString copied = clipboard->text();
+    if (copied.contains('\n') && !text.trimmed().isEmpty() &&
+        copied.simplified().startsWith(text.simplified()))
+      said = copied;
+  }
+  const auto request = ParseGoTo(said.toStdString());
   if (!request)
   {
     setError(muse::qtrc("orchestrion",
-                        "Type a bar (45), a beat (45 3.5) or a pass of a "
-                        "repeat (45/2)"));
+                        "Type a bar (45), a beat (45 3.5), a pass of a "
+                        "repeat (45/2) or a time in the recording (1:57)"));
     return false;
   }
   const std::vector<PlayedBar> bars = PlayedBars(*score);
@@ -176,6 +188,35 @@ bool GoToModel::go(const QString &text)
                      .arg(bar->beat));
       return false;
     }
+  }
+  else if (const auto *played = std::get_if<GoToPlayedTick>(&*request))
+  {
+    for (const PlayedBar &b : bars)
+      if (played->tick >= b.tick && played->tick < b.tick + b.length)
+      {
+        target = Tick{played->tick, b.writtenTick + played->tick - b.tick};
+        break;
+      }
+    if (!target)
+    {
+      setError(muse::qtrc("orchestrion", "The score has no tick %1")
+                   .arg(played->tick));
+      return false;
+    }
+  }
+  else if (const auto *time = std::get_if<GoToRecordingTime>(&*request))
+  {
+    const auto timeline = sequencer->PerformanceTimeline();
+    if (!timeline || timeline->Empty())
+    {
+      setError(muse::qtrc("orchestrion", "No performance is played"));
+      return false;
+    }
+    // Before the recording's first beat, there.
+    const RecordingBeat &first = timeline->Beats().front();
+    const auto position = timeline->PositionAt(time->seconds);
+    target = position ? Tick{position->tick, position->writtenTick}
+                      : Tick{first.tick, first.writtenTick};
   }
   setError({});
   sequencer->GoToPosition(*target, JumpReason::GoTo);

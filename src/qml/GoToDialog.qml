@@ -22,9 +22,10 @@ import Muse.Ui
 import Muse.UiComponents
 import Orchestrion.OrchestrionShell 1.0
 
-// View > Go to… (Ctrl+G): a bar, a beat, a pass of a repeat, typed (Return
-// goes); or a landmark of the score, picked from the list, which what is
-// typed narrows.
+// View > Go to… (Ctrl+G): a bar, a beat, a pass of a repeat, a time in the
+// recording, a line of the references or copied note information, typed
+// (Return goes); or a landmark of the score, picked from the list, which
+// what is typed narrows.
 StyledDialogView {
     id: root
 
@@ -41,7 +42,7 @@ StyledDialogView {
     // The landmarks whose label has what is typed; all if it is a place.
     readonly property var shown: {
         const typed = field.currentText.trim().toLowerCase()
-        if (typed === "" || /^[\d\s/.,]+$/.test(typed))
+        if (typed === "" || /^[\d\s:/.,]+s?$/.test(typed))
             return goTo.landmarks
         return goTo.landmarks.filter(function(landmark) {
             return landmark.label.toLowerCase().indexOf(typed) >= 0
@@ -72,7 +73,7 @@ StyledDialogView {
             id: field
 
             Layout.fillWidth: true
-            hint: qsTrc("orchestrion/goto", "45, 45 3.5, 45/2 (a pass)…")
+            hint: qsTrc("orchestrion/goto", "45, 45 3.5, 45/2 (a pass), 1:57 (the recording)…")
             onTextChanged: function(newTextValue) {
                 currentText = newTextValue
                 list.currentIndex = -1

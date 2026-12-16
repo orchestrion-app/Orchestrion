@@ -29,6 +29,29 @@ std::optional<GoToRequest> ParseGoTo(std::string_view text)
   std::smatch m;
   const auto icase = std::regex::icase;
 
+  // Copy note information: where the note is played, else where written.
+  if (std::regex_search(s, m, std::regex{R"(\bat tick (\d+))", icase}))
+    return GoToPlayedTick{std::stoi(m[1])};
+  if (std::regex_search(
+          s, m, std::regex{R"(\bbar (\d+),\s*beat (\d+(?:\.\d+)?))", icase}))
+    return GoToBar{std::stoi(m[1]), std::stod(m[2]), std::nullopt};
+
+  // A time in the recording.
+  if (std::regex_match(s, m,
+                       std::regex{R"(\s*(\d+):(\d{1,2}(?:\.\d+)?)\s*)"}))
+    return GoToRecordingTime{std::stoi(m[1]) * 60.0 + std::stod(m[2])};
+  if (std::regex_match(s, m,
+                       std::regex{R"(\s*(\d+(?:\.\d+)?)\s*s(ec(onds?)?)?\s*)",
+                                  icase}))
+    return GoToRecordingTime{std::stod(m[1])};
+
+  // A line of the references: the bar and beat, what follows them aside.
+  if (std::regex_search(
+          s, m,
+          std::regex{R"(^\s*(?:pedal\s+)?(\d+)\s+(\d+\.\d+)\s+(?:[LR]|down|up)\b)",
+                     icase}))
+    return GoToBar{std::stoi(m[1]), std::stod(m[2]), std::nullopt};
+
   // A bar, its pass, a beat.
   if (std::regex_match(
           s, m,

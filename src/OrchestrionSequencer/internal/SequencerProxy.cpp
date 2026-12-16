@@ -306,6 +306,7 @@ SequencerProxy::PlayPerformance(Performance performance)
         performance.pedal);
   }
   m_performed = playback.performed;
+  m_performanceTimeline = playback.timeline;
   Post([performed = playback.performed](OrchestrionSequencer &sequencer)
        { sequencer.SetPerformed(performed); });
   return playback.timeline;

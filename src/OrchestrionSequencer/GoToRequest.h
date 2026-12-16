@@ -26,7 +26,8 @@ namespace dgk
 {
 /**
  * A bar as numbered in the score, and where in it: `beat` in quarters, the
- * first being 1; `pass`, which time it is played, from 1, if said.
+ * first being 1 (as Copy note information and the performance references
+ * have it); `pass`, which time it is played, from 1, if said.
  */
 struct GoToBar
 {
@@ -35,11 +36,26 @@ struct GoToBar
   std::optional<int> pass;
 };
 
-using GoToRequest = std::variant<GoToBar>;
+/** A tick with repeats, as Copy note information gives it. */
+struct GoToPlayedTick
+{
+  int tick = 0;
+};
+
+/** A time in the recording of the performance played, in seconds. */
+struct GoToRecordingTime
+{
+  double seconds = 0.0;
+};
+
+using GoToRequest = std::variant<GoToBar, GoToPlayedTick, GoToRecordingTime>;
 
 /**
  * Where `text` asks to go, if it says: "45", "45 3.5", "45/2" or "45/2 3"
- * (a bar, a beat, a pass), "bar 45, beat 3.5".
+ * (a bar, a beat, a pass); "1:57", "1:57.3" or "117.04 s" (a time in the
+ * recording); a line of the performance references ("pedal  258  4.333 down
+ * +165", "  45  1.000 R A#4 ..."); or what Copy note information gives
+ * (its first "At tick", else its bar and beat).
  */
 std::optional<GoToRequest> ParseGoTo(std::string_view text);
 } // namespace dgk
