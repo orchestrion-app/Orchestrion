@@ -352,9 +352,17 @@ void OrchestrionSequencer::SendTransitions(
   std::optional<float> loudest, quietest;
   bool supposedOnly = true;
   std::optional<double> handStrikeMs;
+  // Struck early, as the graces before one of its chords were performed
+  // (see AnticipationTicks): every voice of the hand then.
+  std::optional<double> handAheadMs;
   if (performed)
     for (const auto &[track, transition] : transitions)
       if (const auto present = GetPresentChord(transition))
+      {
+        if (const int struck = PerformedStrikeTick(*present, *performed);
+            struck != present->GetBeginTick().withRepeats)
+          if (const auto ms = performed->StrikeMs(struck))
+            handAheadMs = std::min(handAheadMs.value_or(*ms), *ms);
         for (const int pitch : present->GetPitches())
         {
           const int tick = present->GetBeginTick().withRepeats;
@@ -367,6 +375,7 @@ void OrchestrionSequencer::SendTransitions(
           if (const auto onset = performed->Onset(tick, pitch))
             handStrikeMs = std::min(handStrikeMs.value_or(*onset), *onset);
         }
+      }
   // Else as the hand's last known: not a loudness only supposed.
   std::optional<float> &lastLoudest = m_performedLoudest[isLeftHand ? 1 : 0];
   const std::optional<float> handLoudest = loudest ? loudest : lastLoudest;
@@ -460,8 +469,9 @@ void OrchestrionSequencer::SendTransitions(
       const int tick = present->GetBeginTick().withRepeats;
       const float reference = loudest.value_or(*handLoudest);
       const float unknown = quietest.value_or(reference);
-      const auto strikeMs =
-          PerformanceStrikeMs(*present, *performed, handStrikeMs);
+      auto strikeMs = PerformanceStrikeMs(*present, *performed, handStrikeMs);
+      if (m_performanceRate && strikeMs && handAheadMs)
+        strikeMs = std::min(*strikeMs, *handAheadMs);
       const double msScale = PerformanceMsScale(*present, *performed);
       const int struckTick = PerformedStrikeTick(*present, *performed);
       double maxDelayUs = 1e6;
@@ -483,9 +493,10 @@ void OrchestrionSequencer::SendTransitions(
               1.f);
           // Not later than a second, whatever the alignment says; a
           // rolled chord's notes, within half of it, as the alignment lets
-          // them come.
+          // them come. Not an ornament's: its steps are timed already (and
+          // a pitch it repeats would be timed as the chord's own note).
           if (const auto onset = performed->Onset(tick, event.pitch);
-              onset && strikeMs && *onset > *strikeMs)
+              !ornamented && onset && strikeMs && *onset > *strikeMs)
             delays[event.pitch] = std::chrono::microseconds{std::llround(
                 std::min((*onset - *strikeMs) * msScale * 1000.0, maxDelayUs))};
         }
@@ -621,9 +632,19 @@ std::optional<OrnamentSchedule> OrchestrionSequencer::PerformedOrnament(
     return std::nullopt;
   if (StruckAtOnce(notes))
     return PlainChord(chord.GetPitches());
+  // Graces struck ahead of the chord, and nothing else: then the chord.
+  std::optional<double> chordMs;
+  if (const Ornament *ornament = chord.GetOrnament();
+      ornament && ornament->gracesAfter.empty() && ornament->figure.empty() &&
+      ornament->sign == OrnamentSign::none &&
+      PerformedStrikeTick(chord, performed) != begin)
+    // Its own notes': the event's may be another voice's, early.
+    for (const int pitch : chord.GetPitches())
+      if (const auto onset = performed.Onset(begin, pitch))
+        chordMs = std::min(chordMs.value_or(*onset), *onset);
   return dgk::PerformedOrnament(notes, strikeMs.value_or(notes.front().onsetMs),
-                                PerformanceMsScale(chord, performed),
-                                reference);
+                                PerformanceMsScale(chord, performed), reference,
+                                chordMs);
 }
 
 void OrchestrionSequencer::PublishTransitions(
@@ -1050,7 +1071,12 @@ void OrchestrionSequencer::OnGesture(NoteEventType type, bool isLeftHand,
         if (voice->GetNextMatchingTick(NoteEventType::noteOff) ||
             voice->GetNextMatchingTick(NoteEventType::noteOn))
           partOver = false;
-  if (m_pedalDown && type == NoteEventType::noteOff && partOver)
+  // A performance pedalling on lifts it itself, when it did.
+  const bool performanceLiftsIt =
+      m_pedalByPerformance && m_performed && m_nextPedalChange &&
+      *m_nextPedalChange < m_performed->Pedal().size();
+  if (m_pedalDown && type == NoteEventType::noteOff && partOver &&
+      !performanceLiftsIt)
   {
     ResetPedalFollower();
     PostPedalEvent(PedalEvent{m_instrument, false});
@@ -1828,11 +1854,10 @@ std::optional<NextAutoPlayEvents> OrchestrionSequencer::WhatToPlayNext()
   }
 
   const bool notesLeft = m_nextAutoPlayNote < m_autoPlayNotes.size();
-  if (candidates.empty() && !notesLeft)
-    return std::nullopt;
 
   // A performance's pedal, changed where it was in the score: from where
-  // playing is, first as it was there. Not while a foot pedals.
+  // playing is, first as it was there. Not while a foot pedals. Played to
+  // its last change, past the last note.
   std::optional<PerformedScore::PedalAt> pedal;
   bool pedalFromChanges = false;
   if (m_performed && !m_performed->Pedal().empty() && !m_footPedalling)
@@ -1854,6 +1879,9 @@ std::optional<NextAutoPlayEvents> OrchestrionSequencer::WhatToPlayNext()
       pedalFromChanges = true;
     }
   }
+
+  if (candidates.empty() && !notesLeft && !pedalFromChanges)
+    return std::nullopt;
 
   int minTick = std::numeric_limits<int>::max();
   for (const auto &c : candidates)

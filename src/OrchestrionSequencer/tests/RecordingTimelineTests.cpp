@@ -90,11 +90,21 @@ TEST(RecordingTimelineTests, TellsThePaceAround)
   // A quarter a second, then (after the skip) half a second.
   EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(quarter / 2), 1.0 / quarter);
   EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(-quarter), 1.0 / quarter);
-  // Where it isn't played (the part skipped, past the last beat), the bars
-  // unknown: the usual pace, not the last.
+  // Where it isn't played (the part skipped), the bars unknown: the usual
+  // pace; past the last beat, as it ended.
   EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(6 * quarter), 1.0 / quarter);
-  EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(13 * quarter), 1.0 / quarter);
+  EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(13 * quarter), 0.5 / quarter);
   EXPECT_FALSE(RecordingTimeline({{0, 0, quarter, 1.0}}).SecondsPerTick(0));
+}
+
+TEST(RecordingTimelineTests, GoesOnPastTheLastBeatAtItsPace)
+{
+  const auto timeline = WithSkip();
+  // Where PositionAt stops, a beat after the last, TickAt goes on.
+  EXPECT_EQ(timeline.PositionAt(8.0)->tick, 14 * quarter);
+  EXPECT_EQ(*timeline.TickAt(8.0), 16 * quarter);
+  EXPECT_EQ(*timeline.TickAt(6.25), 12 * quarter + quarter / 2);
+  EXPECT_FALSE(timeline.TickAt(0.5).has_value());
 }
 
 TEST(RecordingTimelineTests, TakesTheOtherPassOfWhatIsSkipped)
@@ -109,10 +119,10 @@ TEST(RecordingTimelineTests, TakesTheOtherPassOfWhatIsSkipped)
   // second's is.
   EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(2 * bar + quarter), 1.0 / quarter);
   EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(bar), 0.5 / quarter);
-  // The rest of the first B: its other pass is played no further; and past
-  // the end. The usual pace.
+  // The rest of the first B: its other pass is played no further: the usual
+  // pace. Past the end, as it ended.
   EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(bar + 2 * quarter), 1.0 / quarter);
-  EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(5 * bar), 1.0 / quarter);
+  EXPECT_DOUBLE_EQ(*timeline.SecondsPerTick(5 * bar), 0.5 / quarter);
 }
 
 TEST(RecordingTimelineTests, TellsWhatTheRecordingLeavesOut)
