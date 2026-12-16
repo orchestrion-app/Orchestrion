@@ -20,9 +20,11 @@
 
 #include "MuseScoreShell/OrchestrionActionIds.h"
 #include "OrchestrionShell/internal/RecordingSync.h"
+#include "OrchestrionShell/internal/Transcription.h"
 #include "OrchestrionShell/internal/YouTubeLinks.h"
 
 #include <engraving/dom/masterscore.h>
+#include <global/translation.h>
 #include <log.h>
 #include <notation/imasternotation.h>
 #include <project/inotationproject.h>
@@ -51,6 +53,22 @@ ScoreRecordingsModel::ScoreRecordingsModel(QObject *parent)
 
 void ScoreRecordingsModel::load()
 {
+  recordingComparison()->changed().onNotify(
+      this,
+      [this]
+      {
+        // One recording at a time.
+        if (listening())
+          stopWatching();
+        emit recordingStateChanged();
+      });
+
+  performanceChoice()->changed().onNotify(this,
+                                          [this]
+                                          {
+                                            emit performanceChanged();
+                                            playPerformance();
+                                          });
   projectSession()->projectChanged().onNotify(this,
                                               [this]
                                               {
@@ -95,7 +113,8 @@ void ScoreRecordingsModel::load()
       {
         subscribePlayer();
         orchestrion()->player()->FollowRecording(m_timeline);
-        orchestrion()->player()->SetTempoCurve(m_tempoCurve);
+        // Aligned to the score as the new sequencer has it.
+        playPerformance();
       });
   subscribePlayer();
   update();
@@ -116,7 +135,13 @@ void ScoreRecordingsModel::subscribePlayer()
   const IOrchestrionPlayerPtr player = orchestrion()->player();
   player->RecordingSeekRequested().onReceive(
       this,
-      [this](double seconds) { emit seekRequested(m_startSeconds + seconds); },
+      [this](double seconds)
+      {
+        if (listening())
+          recordingComparison()->seek(seconds);
+        else
+          emit seekRequested(m_startSeconds + seconds);
+      },
       muse::async::Asyncable::Mode::SetReplace);
   player->PlayingChanged().onNotify(
       this,
@@ -124,10 +149,13 @@ void ScoreRecordingsModel::subscribePlayer()
       {
         const IOrchestrionPlayerPtr player = orchestrion()->player();
         // Its own playing, or the stop of its following the video (the
-        // stop button): the video stops too.
+        // stop button): the video stops too, and the recording.
         if ((player->IsPlaying() && !player->IsFollowing()) ||
             (m_following && !player->IsPlaying()))
+        {
           emit pauseRequested();
+          recordingComparison()->stop();
+        }
         if (m_following != player->IsFollowing())
         {
           m_following = player->IsFollowing();
@@ -151,7 +179,21 @@ void ScoreRecordingsModel::update()
     setOfferShown(false);
   if (m_current >= static_cast<int>(m_recordings.size()))
     stopWatching();
-  updateTempoCurve();
+  m_transcription =
+      id ? ReadTranscription(
+               TranscriptionPath(
+                   globalConfiguration()->userAppDataPath().toQString(), *id))
+               .value_or(Transcription{})
+         : Transcription{};
+  // Who played it: someone, even unnamed.
+  QString performer;
+  if (!m_transcription.performance.notes.empty())
+    performer = m_transcription.performer.isEmpty()
+                    ? muse::qtrc("orchestrion", "a pianist")
+                    : m_transcription.performer;
+  performanceChoice()->setPiece(id, performer);
+  emit performanceChanged();
+  playPerformance();
   // Only for a piece that may have some: nobody playing their own score
   // needs the index.
   if (id)
@@ -173,6 +215,8 @@ void ScoreRecordingsModel::watch(int index)
     platformInteractive()->openUrl(m_recordings[index].url);
     return;
   }
+  // One recording at a time.
+  recordingComparison()->stop();
   m_current = index;
   loadSync();
   emit currentChanged();
@@ -234,9 +278,82 @@ void ScoreRecordingsModel::readTimeline()
   updateTempoCurve();
 }
 
+void ScoreRecordingsModel::playPerformance()
+{
+  const IOrchestrionSequencerPtr sequencer = orchestrion()->sequencer();
+  // As written, the performance stands aside.
+  const Performance &performance =
+      performancePlayed() ? m_transcription.performance : Performance{};
+  // The same again (the Rolls index fetched anew, say) changes nothing: sent
+  // again, it would start the performance's pedal over, wherever playing is.
+  if (!sequencer || sequencer != m_performanceSequencer.lock() ||
+      performance != m_performanceSent)
+  {
+    m_performanceSequencer = sequencer;
+    m_performanceSent = performance;
+    m_performanceCurve =
+        sequencer ? sequencer->PlayPerformance(performance) : nullptr;
+    if (!performance.notes.empty() && !m_performanceCurve)
+      LOGW() << "The performance doesn't fit the score";
+  }
+  updateTempoCurve();
+  recordingComparison()->setRecording(
+      m_pieceId, m_transcription.recordingUrl, m_performanceCurve);
+}
+
+QString ScoreRecordingsModel::hearingCaption() const
+{
+  if (!listening())
+    return {};
+  QString caption;
+  switch (recordingComparison()->hearing())
+  {
+  case IRecordingComparison::Hearing::recording:
+    caption = muse::qtrc("orchestrion", "Hearing the recording");
+    break;
+  case IRecordingComparison::Hearing::orchestrion:
+    caption = muse::qtrc("orchestrion", "Hearing Orchestrion");
+    break;
+  case IRecordingComparison::Hearing::both:
+    caption = recordingComparison()->splitEars()
+                  ? muse::qtrc("orchestrion",
+                               "Hearing the recording on the left, "
+                               "Orchestrion on the right")
+                  : muse::qtrc("orchestrion",
+                               "Hearing the recording and Orchestrion");
+    break;
+  }
+  return caption + " · " + muse::qtrc("orchestrion", "A to switch");
+}
+
+QString ScoreRecordingsModel::performer() const
+{
+  return performanceChoice()->performer();
+}
+
+QString ScoreRecordingsModel::performanceSource() const
+{
+  QStringList parts;
+  for (const QString &part : {m_transcription.source, m_transcription.license})
+    if (!part.isEmpty())
+      parts << part;
+  return parts.join(", ");
+}
+
+bool ScoreRecordingsModel::performancePlayed() const
+{
+  return performanceChoice()->played();
+}
+
+void ScoreRecordingsModel::togglePerformance()
+{
+  performanceChoice()->toggle();
+}
+
 void ScoreRecordingsModel::updateTempoCurve()
 {
-  std::shared_ptr<const RecordingTimeline> curve = m_timeline;
+  std::shared_ptr<const RecordingTimeline> curve =
+      m_performanceCurve ? m_performanceCurve : m_timeline;
   const auto project = projectSession()->project();
   if (!curve && m_pieceId && project)
   {
@@ -249,7 +366,9 @@ void ScoreRecordingsModel::updateTempoCurve()
           break;
   }
   m_tempoCurve = curve;
-  orchestrion()->player()->SetTempoCurve(m_tempoCurve);
+  // As performed: without what the performer left out (a repeat) either.
+  orchestrion()->player()->SetTempoCurve(
+      m_tempoCurve, m_tempoCurve && m_tempoCurve == m_performanceCurve);
 }
 
 void ScoreRecordingsModel::reportPlayer(double seconds, double rate, int state)

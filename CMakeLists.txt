@@ -27,7 +27,7 @@ else()
 endif()
 
 # Find the Qt6 packages
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 QuickLayouts Widgets ShaderTools WebEngineQuick)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 QuickLayouts Widgets ShaderTools WebEngineQuick Multimedia)
 
 qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0004 NEW)
@@ -219,6 +219,7 @@ target_link_libraries(Orchestrion PRIVATE
     Qt6::QuickControls2
     Qt6::QuickLayouts
     Qt6::WebEngineQuick
+    Qt6::Multimedia
     Qt6::Widgets
 
     ${MUSESCORE_LINK_LIBS}
@@ -273,6 +274,8 @@ qt_add_qml_module(Orchestrion
     QML_FILES "src/qml/VideoBand.qml"
     QML_FILES "src/qml/BuiltInEffectDialog.qml"
     QML_FILES "src/qml/LatencyDialog.qml"
+    QML_FILES "src/qml/GoToDialog.qml"
+    QML_FILES "src/qml/RecordingComparisonDialog.qml"
     QML_FILES "src/qml/GlitchToast.qml"
     QML_FILES "src/qml/EffectHeader.qml"
     QML_FILES "src/qml/OrchestrionVstEditorDialog.qml"

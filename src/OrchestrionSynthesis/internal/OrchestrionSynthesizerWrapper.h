@@ -19,6 +19,7 @@
 #pragma once
 
 #include "AudioBlockClock.h"
+#include "OrchestrionSynthesis/ISynthesizerEar.h"
 #include "IOrchestrionSynthesizer.h"
 #include "OrchestrionCommon/OrchestrionIoc.h"
 #include "OrchestrionSequencer/ISynthesizerFeed.h"
@@ -85,6 +86,7 @@ private:
   void sendNoteons(const NoteEvent *noteons, size_t numNoteons);
 
   dgk::Inject<ISynthesizerFeed> synthesizerFeed{this};
+  dgk::Inject<ISynthesizerEar> synthesizerEar{this};
 
   muse::audio::AudioSourceParams m_params;
   muse::async::Channel<muse::audio::AudioInputParams> m_paramsChanged;
@@ -96,6 +98,8 @@ private:
   std::unique_ptr<IOrchestrionSynthesizer> m_synthesizer;
   /** Read by process() only. */
   const std::shared_ptr<EventRing> m_events;
+  /** Resolved once: process() runs on the audio thread. */
+  const std::shared_ptr<ISynthesizerEar> m_ear;
   /** process()'s: where its blocks lie, to sound events when due. */
   AudioBlockClock m_clock;
 };

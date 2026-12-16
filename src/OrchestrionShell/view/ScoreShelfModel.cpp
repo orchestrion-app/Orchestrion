@@ -21,6 +21,7 @@
 #include "OrchestrionCommon/BundledScores.h"
 #include "OrchestrionShell/internal/FuzzySearch.h"
 #include "OrchestrionShell/internal/ScoreTitles.h"
+#include "OrchestrionShell/internal/Transcription.h"
 #include "OrchestrionShell/internal/YouTubeLinks.h"
 
 #include <async/async.h>
@@ -141,9 +142,10 @@ const QString &pictureOf(const ScoreListModel::Item &item)
 QString searchText(const ScoreListModel::Item &item)
 {
   // The file name too: it is what a user who downloaded the score knows it
-  // by. And the opus: often how a piece is searched for.
+  // by. And the opus: often how a piece is searched for. And who performs it.
   return foldForSearch(item.title + ' ' + item.composer + ' ' + item.opus +
-                       ' ' + titleFromFileName(muse::io::path_t{item.path}));
+                       ' ' + titleFromFileName(muse::io::path_t{item.path}) +
+                       ' ' + item.performer);
 }
 
 /**
@@ -327,6 +329,8 @@ QVariant ScoreListModel::data(const QModelIndex &index, int role) const
     return item.notes;
   case VideoFrameRole:
     return item.videoFrame;
+  case PerformerRole:
+    return item.performer;
   case PreviewRole:
     return item.preview;
   case PreviewSizeRole:
@@ -358,6 +362,7 @@ QHash<int, QByteArray> ScoreListModel::roleNames() const
       {RhythmRole, "rhythm"},
       {NotesRole, "notes"},
       {VideoFrameRole, "videoFrame"},
+      {PerformerRole, "performer"},
       {PreviewRole, "preview"},
       {PreviewSizeRole, "previewSize"},
   };
@@ -453,6 +458,15 @@ void ScoreListModel::setRecentFilter(std::optional<QSet<QString>> identities)
   filter();
 }
 
+void ScoreListModel::setFeatureFilter(bool performed, bool onVideo)
+{
+  if (performed == m_performedOnly && onVideo == m_onVideoOnly)
+    return;
+  m_performedOnly = performed;
+  m_onVideoOnly = onVideo;
+  filter();
+}
+
 void ScoreListModel::setSort(const QString &key, bool descending)
 {
   if (key == m_sortKey && descending == m_sortDescending)
@@ -468,6 +482,10 @@ void ScoreListModel::filter()
   for (size_t i = 0; i < m_items.size(); ++i)
   {
     if (m_recentFilter && !m_recentFilter->contains(m_items[i].identity))
+      continue;
+    if (m_performedOnly && m_items[i].performer.isEmpty())
+      continue;
+    if (m_onVideoOnly && m_items[i].videoFrame.isEmpty())
       continue;
     if (const std::optional<int> score =
             fuzzyScore(m_query, m_items[i].searchText))
@@ -743,13 +761,38 @@ void ScoreShelfModel::setRecentOnly(bool recentOnly)
   emit recentOnlyChanged();
 }
 
+bool ScoreShelfModel::performedOnly() const { return m_performedOnly; }
+
+void ScoreShelfModel::setPerformedOnly(bool performedOnly)
+{
+  if (performedOnly == m_performedOnly)
+    return;
+  m_performedOnly = performedOnly;
+  applyRecentFilter();
+  emit featureFilterChanged();
+}
+
+bool ScoreShelfModel::onVideoOnly() const { return m_onVideoOnly; }
+
+void ScoreShelfModel::setOnVideoOnly(bool onVideoOnly)
+{
+  if (onVideoOnly == m_onVideoOnly)
+    return;
+  m_onVideoOnly = onVideoOnly;
+  applyRecentFilter();
+  emit featureFilterChanged();
+}
+
 void ScoreShelfModel::applyRecentFilter()
 {
   const auto filter =
       m_recentOnly ? std::optional{m_recentIdentities} : std::nullopt;
   for (ScoreListModel *list : lists())
     if (list != m_tutorialScores && list != m_allScores)
+    {
       list->setRecentFilter(filter);
+      list->setFeatureFilter(m_performedOnly, m_onVideoOnly);
+    }
 }
 
 void ScoreShelfModel::applySort()
@@ -1138,10 +1181,17 @@ ScoreShelfModel::makeItem(const QString &path,
     item.ready = true;
   }
   if (const auto piece = rollsLibrary()->pieceIdOf(path))
+  {
     for (const ScoreRecording &recording : rollsLibrary()->recordings(*piece))
       if (item.videoFrame = youTubeFrame(recording.url);
           !item.videoFrame.isEmpty())
         break;
+    if (const auto performer = TranscriptionPerformer(TranscriptionPath(
+            globalConfiguration()->userAppDataPath().toQString(), *piece)))
+      item.performer = performer->isEmpty()
+                           ? muse::qtrc("orchestrion", "a pianist")
+                           : *performer;
+  }
   const auto id = rollsLibrary()->idOf(path);
   if (!id)
     return item;

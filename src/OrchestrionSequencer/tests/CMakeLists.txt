@@ -6,12 +6,18 @@ set(MODULE_TEST orchestrionsequencer_tests)
 set(MODULE_TEST_SRC
   ${CMAKE_CURRENT_LIST_DIR}/OrnamentScheduleTests.cpp
   ${CMAKE_CURRENT_LIST_DIR}/../internal/OrnamentSchedule.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/GoToRequestTests.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/../internal/GoToRequest.cpp
   ${CMAKE_CURRENT_LIST_DIR}/RecordingTimelineTests.cpp
   ${CMAKE_CURRENT_LIST_DIR}/../internal/RecordingTimeline.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/PedalFollowerTests.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/../internal/PedalFollower.cpp
   ${CMAKE_CURRENT_LIST_DIR}/RepeatPassesTests.cpp
   ${CMAKE_CURRENT_LIST_DIR}/../internal/RepeatPasses.cpp
   ${CMAKE_CURRENT_LIST_DIR}/PerformanceAlignerTests.cpp
   ${CMAKE_CURRENT_LIST_DIR}/../internal/PerformanceAligner.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/PerformancePlaybackTests.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/../internal/PerformancePlayback.cpp
   ${CMAKE_CURRENT_LIST_DIR}/PerformanceFollowerTests.cpp
   ${CMAKE_CURRENT_LIST_DIR}/../internal/PerformanceFollower.cpp
   ${CMAKE_CURRENT_LIST_DIR}/ScoreEventsTests.cpp

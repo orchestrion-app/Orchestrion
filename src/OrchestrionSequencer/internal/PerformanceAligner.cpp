@@ -38,6 +38,13 @@ constexpr double kSkipEvent = 6.0;
 constexpr double kMissingPitch = 3.0;
 /** A note the score has no place for. */
 constexpr double kExtra = 7.0;
+/**
+ * A note struck an octave off the event's: the transcription's mistake
+ * (cheaper than an extra note and a missing one). Only a blip, shorter than
+ * kOctaveOffMs: a longer note an octave off is likely played.
+ */
+constexpr double kOctaveOff = 5.0;
+constexpr double kOctaveOffMs = 60.0;
 /** Another note of a trill, while it goes on. */
 constexpr double kTrillNote = 1.0;
 /** Before the first note: each event the performance doesn't start with. */
@@ -276,11 +283,18 @@ PerformanceAlignment AlignPerformance(const std::vector<ScoreEvent> &events,
           current ? kMissingPitch * CountUnplayed(*current, path.played) : 0.0;
       const auto moveTo = [&](int to, int ticks, double cost)
       {
-        const int index = IndexOf(events[to].pitches, note.pitch);
+        int index = IndexOf(events[to].pitches, note.pitch);
+        double octaveOff = 0.0;
+        for (const int off : {-12, 12})
+          if (index < 0 && note.offsetMs - note.onsetMs < kOctaveOffMs)
+          {
+            index = IndexOf(events[to].pitches, note.pitch + off);
+            octaveOff = kOctaveOff;
+          }
         if (index < 0)
           return;
         Path moved = path;
-        moved.cost += leftUnplayed + cost;
+        moved.cost += leftUnplayed + cost + octaveOff;
         if (current && ticks > 0)
         {
           const double expected = ticks * path.msPerTick;

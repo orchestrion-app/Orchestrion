@@ -30,6 +30,9 @@
 #include "internal/OrchestrionStartupScenario.h"
 #include "internal/OrchestrionUiActions.h"
 #include "internal/OrchestrionUiContextResolver.h"
+#include "MuseScoreShell/OrchestrionActionIds.h"
+#include "internal/PerformanceChoice.h"
+#include "internal/PerformanceRecording.h"
 #include "internal/PlaybackDeviceMenuManager.h"
 #include "internal/RollsLibrary.h"
 #include "internal/SleepInhibitor.h"
@@ -39,6 +42,7 @@
 #include "rcommand/icommandsregister.h"
 #include "rcommand/icommandsstate.h"
 #include "ui/iuiactionsregister.h"
+#include "view/GoToModel.h"
 #include "view/GradingModel.h"
 #include "view/KeyboardNavigationModel.h"
 #ifdef Q_OS_MAC
@@ -52,9 +56,10 @@
 #include "view/TempoModel.h"
 #include "view/ScoreAttributionModel.h"
 #include "view/ScoreHeadingModel.h"
+#include "view/RecordingComparisonModel.h"
+#include "view/ScoreRecordingsModel.h"
 #include "view/ScoreShelfHintModel.h"
 #include "view/ScoreShelfModel.h"
-#include "view/ScoreRecordingsModel.h"
 #include "view/TutorialOfferModel.h"
 #include "view/VirtualKeyboardModel.h"
 
@@ -82,7 +87,9 @@ OrchestrionShellModule::OrchestrionShellModule()
       m_orchestrionCommands{
           std::make_shared<OrchestrionCommands>(m_demoCursor, m_demoKeys)},
       m_sleepInhibitor{std::make_shared<SleepInhibitor>()},
-      m_rollsLibrary{std::make_shared<RollsLibrary>()}
+      m_rollsLibrary{std::make_shared<RollsLibrary>()},
+      m_performanceChoice{std::make_shared<PerformanceChoice>()},
+      m_recordingComparison{std::make_shared<PerformanceRecording>()}
 {
 }
 
@@ -101,6 +108,10 @@ void OrchestrionShellModule::registerExports()
   globalIoc()->registerExport<IOpenRequests>(moduleName(),
                                              std::make_shared<OpenRequests>());
   globalIoc()->registerExport<ITutorials>(moduleName(), m_tutorials);
+  globalIoc()->registerExport<IPerformanceChoice>(moduleName(),
+                                                  m_performanceChoice);
+  globalIoc()->registerExport<IRecordingComparison>(moduleName(),
+                                                    m_recordingComparison);
 }
 
 void OrchestrionShellModule::registerUiTypes()
@@ -113,6 +124,8 @@ void OrchestrionShellModule::registerUiTypes()
                                        "PlaybackButtonModel");
   qmlRegisterType<TempoModel>("Orchestrion.OrchestrionShell", 1, 0,
                               "TempoModel");
+  qmlRegisterType<GoToModel>("Orchestrion.OrchestrionShell", 1, 0,
+                             "GoToModel");
   qmlRegisterType<GradingModel>("Orchestrion.OrchestrionShell", 1, 0,
                                 "GradingModel");
   qmlRegisterType<MidiKeyboardIconModel>("Orchestrion.OrchestrionShell", 1, 0,
@@ -139,6 +152,8 @@ void OrchestrionShellModule::registerUiTypes()
                                       "TutorialOfferModel");
   qmlRegisterType<ScoreRecordingsModel>("Orchestrion.OrchestrionShell", 1, 0,
                                         "ScoreRecordingsModel");
+  qmlRegisterType<RecordingComparisonModel>(
+      "Orchestrion.OrchestrionShell", 1, 0, "RecordingComparisonModel");
   qmlRegisterType<ScoreShelfHintModel>("Orchestrion.OrchestrionShell", 1, 0,
                                        "ScoreShelfHintModel");
   // The palette, which the `Theme` QML singleton forwards to. A singleton
@@ -170,6 +185,12 @@ void OrchestrionShellModule::resolveImports()
     // Which of the session's takes to keep (see TakeRecorder).
     ir->registerQmlUri(muse::Uri("orchestrion://takes/keep"), "Orchestrion",
                        "TakesDialog");
+    // View ▸ Go to…
+    ir->registerQmlUri(muse::Uri(actionIds::goToUri), "Orchestrion",
+                       "GoToDialog");
+    // Development ▸ Compare with the recording…
+    ir->registerQmlUri(muse::Uri(actionIds::recordingComparisonUri),
+                       "Orchestrion", "RecordingComparisonDialog");
   }
 
   // The commands that carry Orchestrion's keyboard shortcuts.
@@ -231,6 +252,7 @@ void OrchestrionShellModule::onContextInit(
     return;
   m_orchestrionEventProcessor->init();
   m_orchestrionUiActions->init();
+  m_performanceChoice->init();
   m_orchestrionActionController->init();
   m_orchestrionStartupScenario->init();
   m_orchestrionCommands->registerHandlers();

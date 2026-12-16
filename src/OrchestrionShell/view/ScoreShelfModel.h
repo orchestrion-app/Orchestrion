@@ -97,6 +97,11 @@ public:
     /** A frame of its best video (IRollsLibrary::recordings); empty if none. */
     VideoFrameRole,
     /**
+     * Who played the recording transcribed for it, which the automatic
+     * player can play it as; empty if there is none.
+     */
+    PerformerRole,
+    /**
      * A score of Rolls' first system, as Rolls engraved it, for its card
      * until it is downloaded; empty if Rolls has none.
      */
@@ -121,6 +126,7 @@ public:
     int rhythm = 0;
     int notes = 0;
     QUrl videoFrame;
+    QString performer;
     QUrl preview;
     QSizeF previewSize;
     bool ready = false;
@@ -175,6 +181,11 @@ public:
    * without.
    */
   void setRecentFilter(std::optional<QSet<QString>> identities);
+  /**
+   * Shows only the items with a performance (a performer), only those with a
+   * video, or both.
+   */
+  void setFeatureFilter(bool performed, bool onVideo);
   /** The first item shown and how well it matches the query, if any. */
   std::optional<std::pair<int, const Item *>> bestMatch() const;
   /** The item shown at that row, 0 to count() - 1. */
@@ -197,6 +208,8 @@ private:
   QString m_sortKey;
   bool m_sortDescending = false;
   std::optional<QSet<QString>> m_recentFilter;
+  bool m_performedOnly = false;
+  bool m_onVideoOnly = false;
   QString m_currentPath;
 };
 
@@ -259,8 +272,9 @@ private:
  * Backs the score shelf, the overlay that shows the scores one can open as
  * cards: those in the folders the user added, the library (the bundled scores
  * and those of Rolls, IRollsLibrary) and those played from elsewhere, each
- * with its title, composer and the beginning of its music. A filter shows
- * only the scores played recently (recentOnly). It opens over the
+ * with its title, composer and the beginning of its music. Filters show
+ * only the scores played recently (recentOnly), those with a performance
+ * (performedOnly), those with a video (onVideoOnly). It opens over the
  * score when the score's title is clicked or from File ▸ Browse scores…
  * (openRequested()).
  *
@@ -310,9 +324,18 @@ class ScoreShelfModel : public QObject,
   Q_PROPERTY(bool recentOnly READ recentOnly WRITE setRecentOnly NOTIFY
                  recentOnlyChanged)
   /**
+   * Whether only the scores with a performance (one the automatic player can
+   * play them as, IPerformanceChoice) are shown.
+   */
+  Q_PROPERTY(bool performedOnly READ performedOnly WRITE setPerformedOnly
+                 NOTIFY featureFilterChanged)
+  /** Whether only the scores with a video (IRollsLibrary::recordings) are. */
+  Q_PROPERTY(bool onVideoOnly READ onVideoOnly WRITE setOnVideoOnly NOTIFY
+                 featureFilterChanged)
+  /**
    * The title of the score after the one open, in the shelf's order: the
    * sort's, if the scores are sorted, else the sections'. Empty if the score
-   * open is the last. The search and the recentOnly filter don't count.
+   * open is the last. The search and the filters don't count.
    */
   Q_PROPERTY(QString nextTitle READ nextTitle NOTIFY nextChanged)
   /** The same for the score before the one open; empty if it is the first. */
@@ -415,6 +438,10 @@ public:
   QString previousTitle() const;
   bool recentOnly() const;
   void setRecentOnly(bool recentOnly);
+  bool performedOnly() const;
+  void setPerformedOnly(bool performedOnly);
+  bool onVideoOnly() const;
+  void setOnVideoOnly(bool onVideoOnly);
 
 signals:
   /** A link or a file asks for a score from outside: the window comes up. */
@@ -435,6 +462,7 @@ signals:
   void sortChanged();
   void nextChanged();
   void recentOnlyChanged();
+  void featureFilterChanged();
 
 private:
   /** The folders the user added, as saved in the settings. */
@@ -466,8 +494,8 @@ private:
   /** Applies the sort to every section's list but the tutorials'. */
   void applySort();
   /**
-   * Applies recentOnly to every list shown but the tutorials' (not to
-   * m_allScores).
+   * Applies recentOnly, performedOnly and onVideoOnly to every list shown but
+   * the tutorials' (not to m_allScores).
    */
   void applyRecentFilter();
   /**
@@ -510,6 +538,8 @@ private:
   /** The scores played recently (identityOf), for recentOnly. */
   QSet<QString> m_recentIdentities;
   bool m_recentOnly = false;
+  bool m_performedOnly = false;
+  bool m_onVideoOnly = false;
   /** The sections as they are when not sorted, in order. */
   std::vector<ScoreSectionsModel::Section> m_unsortedSections;
   bool m_showsMerged = false;

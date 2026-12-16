@@ -26,6 +26,8 @@ set(MODULE_SRC
     internal/Orchestrion.cpp
     internal/Orchestrion.h
     internal/OrchestrionSequencer.cpp
+    internal/PlayedLog.cpp
+    internal/PlayedLog.h
     internal/OrchestrionSequencer.h
     internal/OrchestrionSequencerConfiguration.cpp
     internal/OrchestrionSequencerConfiguration.h
@@ -36,12 +38,19 @@ set(MODULE_SRC
     internal/OrnamentGesture.h
     internal/OrnamentSchedule.cpp
     internal/OrnamentSchedule.h
+    GoToRequest.h
+    internal/GoToRequest.cpp
     RecordingTimeline.h
     internal/RecordingTimeline.cpp
+    internal/PedalFollower.cpp
+    internal/PedalFollower.h
     internal/RepeatPasses.cpp
     internal/RepeatPasses.h
     internal/PerformanceAligner.cpp
     internal/PerformanceAligner.h
+    internal/PerformancePlayback.cpp
+    internal/PerformancePlayback.h
+    Performance.h
     internal/PerformanceFollower.cpp
     internal/PerformanceFollower.h
     internal/PlayThread.cpp

@@ -81,8 +81,14 @@ public:
     return m_recordingSeekRequested;
   }
   bool IsFollowing() const override { return m_following; }
+  void SetFollowingAudible(bool audible) override;
+  void SetPlayDelegate(std::function<void()> play) override
+  {
+    m_playDelegate = std::move(play);
+  }
   void
-  SetTempoCurve(std::shared_ptr<const RecordingTimeline> timeline) override;
+  SetTempoCurve(std::shared_ptr<const RecordingTimeline> timeline,
+                bool leavesOut) override;
 
 private:
   // Main thread
@@ -158,6 +164,12 @@ private:
   // Play thread's
   /** Its subscription to the sequencer, made and let go of there. */
   std::unique_ptr<muse::async::Asyncable> m_playThreadSubscriptions;
+  /**
+   * Events fired one after the other without time passing; past this many,
+   * the score isn't moving on.
+   */
+  static constexpr int kMaxFiredInARow = 1000;
+  int m_firedInARow = 0;
   bool m_running = false;
   // Used to cancel previously scheduled calls to FireAndContinue when the
   // position changes e.g. by the user pressing left/right during playback.
@@ -193,6 +205,12 @@ private:
   RecordingClock m_clock;
   bool m_followActive = false;
   bool m_followRunning = false;
+  /** Main thread's: see SetPlayDelegate. */
+  std::function<void()> m_playDelegate;
+  /** Play thread's: see SetTempoCurve. */
+  bool m_tempoCurveLeavesOut = false;
+  /** Play thread's: see SetFollowingAudible. */
+  bool m_followAudible = false;
   int m_followTick = 0;
   std::optional<NextAutoPlayEvents> m_followNext;
   /**

@@ -54,6 +54,32 @@ static constexpr const char *togglePedalIndicator =
 static constexpr const char *toggleBarNumbers =
     "orchestrion-view-toggle-bar-numbers";
 
+/**
+ * View menu and the transport row: the open piece as its performance was
+ * played, or as written (see IPerformanceChoice).
+ */
+static constexpr const char *togglePerformance =
+    "orchestrion-toggle-performance";
+
+/**
+ * Comparing the performance with its recording, by ear (see
+ * IRecordingComparison): the Development menu's window, comparing switched
+ * on or off, and what is heard, round the three.
+ */
+static constexpr const char *showRecordingComparison =
+    "orchestrion-show-recording-comparison";
+static constexpr const char *compareRecording =
+    "orchestrion-compare-recording";
+static constexpr const char *hearNext = "orchestrion-hear-next";
+
+/** View ▸ Go to…: a bar, a time in the recording, a landmark. */
+static constexpr const char *goTo = "orchestrion-go-to";
+static constexpr const char *goToUri = "orchestrion://go-to";
+
+/** Where the window comparing with the recording opens. */
+static constexpr const char *recordingComparisonUri =
+    "orchestrion://recording/compare";
+
 //! View ▸ Theme: the two looks Orchestrion ships, gold on mahogany and
 //! silver on slate. They live in MuseScore's "light" and "dark" theme
 //! slots — see src/OrchestrionCommon/OrchestrionPalette.h.

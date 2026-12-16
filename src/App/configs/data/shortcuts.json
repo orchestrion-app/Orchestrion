@@ -17,7 +17,8 @@
         {"command": "command://orchestrion/file-save-as",  "sequences": ["Ctrl+Shift+S"], "autorepeat": false},
         {"command": "command://orchestrion/fullscreen",  "sequences": ["F11"], "autorepeat": false},
         {"command": "command://orchestrion/quit",  "sequences": ["Ctrl+Q"], "autorepeat": false},
-        {"command": "command://orchestrion/tutorials",  "sequences": ["F1"], "autorepeat": false}
+        {"command": "command://orchestrion/tutorials",  "sequences": ["F1"], "autorepeat": false},
+        {"command": "command://orchestrion/go-to",  "sequences": ["Ctrl+G"], "autorepeat": false}
       ]
     },
     {
@@ -30,7 +31,8 @@
         {"command": "command://orchestrion/next",  "sequences": ["Right"]},
         {"command": "command://playback/loop-toggle",  "sequences": ["Ctrl+L"], "autorepeat": false},
         {"command": "command://orchestrion/loop-in",  "sequences": ["I"], "autorepeat": false},
-        {"command": "command://orchestrion/loop-out",  "sequences": ["O"], "autorepeat": false}
+        {"command": "command://orchestrion/loop-out",  "sequences": ["O"], "autorepeat": false},
+        {"command": "command://orchestrion/hear-next",  "sequences": ["A"], "autorepeat": false}
       ]
     },
     {

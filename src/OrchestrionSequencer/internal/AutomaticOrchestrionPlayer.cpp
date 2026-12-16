@@ -25,6 +25,7 @@
 #include <notation/imasternotation.h>
 #include <algorithm>
 #include <cmath>
+#include <log.h>
 
 namespace dgk
 {
@@ -163,6 +164,11 @@ void AutomaticOrchestrionPlayer::TogglePlay()
     Stop();
     return;
   }
+  if (m_playDelegate)
+  {
+    m_playDelegate();
+    return;
+  }
   m_playing = true;
   PostTempo();
   Post([this] { Start(); });
@@ -220,6 +226,7 @@ void AutomaticOrchestrionPlayer::Halt()
   // events: it ends on the main thread, once they are there.
   m_sequencer->AllNotesOff();
   m_sequencer->SetTimed(m_followRunning);
+  m_sequencer->WritePlayedLog();
   if (const unsigned replay = m_activeReplay)
     QMetaObject::invokeMethod(
         &m_mainThreadContext,
@@ -312,6 +319,46 @@ void AutomaticOrchestrionPlayer::ScheduleNext()
     DispatchStop();
     return;
   }
+  // Events due at once are fired in a row, each calling this again: a
+  // sequencer that never moves on would overflow the stack.
+  m_firedInARow = next->deltaTicks > 0 ? 0 : m_firedInARow + 1;
+  if (m_firedInARow > kMaxFiredInARow)
+  {
+    LOGE() << "The score doesn't move on at tick " << next->tick
+           << ": playing stops";
+    m_firedInARow = 0;
+    DispatchStop();
+    return;
+  }
+
+  // What the recording played leaves out (a repeat): where it goes on, once
+  // the step before has lasted; or, if it ends there, the end.
+  if (m_tempoCurve && m_tempoCurveLeavesOut && m_tempoCurve->Skips(next->tick))
+  {
+    const RecordingBeat *const goOn = m_tempoCurve->NextPlayed(next->tick);
+    m_nextMs += next->deltaTicks > 0 ? StepMilliseconds(*next) : 0.0;
+    const auto due =
+        m_clockStart + std::chrono::duration_cast<PlayThread::Clock::duration>(
+                           std::chrono::duration<double, std::milli>{m_nextMs});
+    const int gen = m_generation;
+    Post(
+        [this, gen, tick = goOn ? std::optional{goOn->tick} : std::nullopt,
+         writtenTick = goOn ? goOn->writtenTick : 0]
+        {
+          if (gen != m_generation || !m_running)
+            return;
+          if (!tick)
+          {
+            DispatchStop();
+            return;
+          }
+          m_sequencer->GoToTickWithRepeats(*tick, writtenTick,
+                                           JumpReason::Recording);
+          ScheduleNext();
+        },
+        due);
+    return;
+  }
 
   if (next->deltaTicks > 0)
   {
@@ -360,6 +407,9 @@ void AutomaticOrchestrionPlayer::FireAndContinue(
     play();
   };
   m_firingInputEvents = true;
+  // Playing a performance, as fast as it goes: its ornaments too.
+  if (m_running && m_tempoCurve)
+    m_sequencer->SetPerformanceRate(TempoMultiplier());
   if (events.leftHandEvent)
     traced(*events.leftHandEvent, -1,
            [&] {
@@ -376,16 +426,24 @@ void AutomaticOrchestrionPlayer::FireAndContinue(
   for (const auto &[type, pitch] : events.notes)
     traced(type, pitch,
            [&] { m_sequencer->OnInputEvent(type, pitch, std::nullopt); });
+  if (events.pedal)
+    m_sequencer->OnPerformedPedal(*events.pedal);
+  m_sequencer->SetPerformanceRate(std::nullopt);
   m_firingInputEvents = false;
   ScheduleNext();
 }
 
 void AutomaticOrchestrionPlayer::SetTempoCurve(
-    std::shared_ptr<const RecordingTimeline> timeline)
+    std::shared_ptr<const RecordingTimeline> timeline, bool leavesOut)
 {
   if (timeline && timeline->Empty())
     timeline.reset();
-  Post([this, timeline] { m_tempoCurve = timeline; });
+  Post(
+      [this, timeline, leavesOut]
+      {
+        m_tempoCurve = timeline;
+        m_tempoCurveLeavesOut = leavesOut;
+      });
 }
 
 double AutomaticOrchestrionPlayer::StepMilliseconds(
@@ -479,6 +537,19 @@ void AutomaticOrchestrionPlayer::SetRecordingClock(
   }
 }
 
+void AutomaticOrchestrionPlayer::SetFollowingAudible(bool audible)
+{
+  Post(
+      [this, audible]
+      {
+        if (audible == m_followAudible)
+          return;
+        m_followAudible = audible;
+        if (m_followRunning)
+          m_sequencer->SetSilent(!audible);
+      });
+}
+
 void AutomaticOrchestrionPlayer::SetFollowActive(bool active)
 {
   m_followActive = active && m_timeline && !m_timeline->Empty();
@@ -541,7 +612,7 @@ void AutomaticOrchestrionPlayer::UpdateFollowing()
   {
     m_followRunning = true;
     m_sequencer->SetTimed(true);
-    m_sequencer->SetSilent(true);
+    m_sequencer->SetSilent(!m_followAudible);
     m_followNext.reset();
   }
   else if (const auto last = m_timeline->SecondsAt(m_followTick))

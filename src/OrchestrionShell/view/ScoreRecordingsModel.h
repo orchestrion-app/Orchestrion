@@ -20,10 +20,13 @@
 
 #include "OrchestrionSequencer/IOrchestrion.h"
 #include "OrchestrionSequencer/RecordingTimeline.h"
+#include "OrchestrionShell/IPerformanceChoice.h"
 #include "OrchestrionShell/IRollsLibrary.h"
 #include "OrchestrionShell/internal/PerformanceEndWatcher.h"
+#include "OrchestrionShell/IRecordingComparison.h"
 #include "OrchestrionShell/internal/RecordingSync.h"
 #include "OrchestrionShell/internal/RecordingSyncSession.h"
+#include "OrchestrionShell/internal/Transcription.h"
 #include "OrchestrionShell/internal/VideoClock.h"
 #include "actions/actionable.h"
 #include "actions/iactionsdispatcher.h"
@@ -62,6 +65,8 @@ class ScoreRecordingsModel : public QObject,
   dgk::Inject<mu::project::IProjectSession> projectSession{this};
   dgk::Inject<muse::IPlatformInteractive> platformInteractive{this};
   dgk::Inject<IRollsLibrary> rollsLibrary{this};
+  dgk::Inject<IPerformanceChoice> performanceChoice{this};
+  dgk::Inject<IRecordingComparison> recordingComparison{this};
   dgk::Inject<IOrchestrion> orchestrion{this};
   dgk::Inject<muse::IGlobalConfiguration> globalConfiguration{this};
   dgk::Inject<muse::actions::IActionsDispatcher> dispatcher{this};
@@ -105,6 +110,29 @@ class ScoreRecordingsModel : public QObject,
    * there: paused, say). Empty if nowhere.
    */
   Q_PROPERTY(QVariantMap followSpan READ followSpan NOTIFY followSpanChanged)
+  /**
+   * Who played the piece's performance (see Transcription), which the score
+   * is played as; empty if it has none.
+   */
+  Q_PROPERTY(QString performer READ performer NOTIFY performanceChanged)
+  /** Where the performance's recording is from and its licence, if known. */
+  Q_PROPERTY(QString performanceSource READ performanceSource NOTIFY
+                 performanceChanged)
+  /**
+   * Whether the score is played as performed, or as written: the
+   * performer's choice, per piece, as performed until they choose.
+   */
+  Q_PROPERTY(
+      bool performancePlayed READ performancePlayed NOTIFY performanceChanged)
+  /**
+   * Comparing the performance with its recording (IRecordingComparison):
+   * whether its recording plays, and what is heard, for the user.
+   */
+  Q_PROPERTY(bool listening READ listening NOTIFY recordingStateChanged)
+  /** Getting it ready to play: downloaded, or decoded. */
+  Q_PROPERTY(bool recordingBusy READ recordingBusy NOTIFY recordingStateChanged)
+  Q_PROPERTY(QString hearingCaption READ hearingCaption NOTIFY
+                 recordingStateChanged)
   /** While syncing, the anchor the video is at; -1 if none. */
   Q_PROPERTY(
       int activeSyncBeat READ activeSyncBeat NOTIFY activeSyncBeatChanged)
@@ -153,6 +181,8 @@ public:
   /** False if nothing was selected. */
   Q_INVOKABLE bool clearSyncSelection();
   Q_INVOKABLE void deleteSyncSelection();
+  /** The score as performed, or as written: the other of the two. */
+  Q_INVOKABLE void togglePerformance();
 
   QStringList performers() const;
   bool offerShown() const;
@@ -166,7 +196,22 @@ public:
   QVariantList selectedSyncBeats() const;
   int activeSyncBeat() const { return m_activeSyncBeat; }
   bool following() const { return m_following; }
+  bool recordingBusy() const
+  {
+    const auto state = recordingComparison()->state();
+    return state == IRecordingComparison::State::downloading ||
+           state == IRecordingComparison::State::preparing;
+  }
+  bool listening() const
+  {
+    return recordingComparison()->state() ==
+           IRecordingComparison::State::comparing;
+  }
+  QString hearingCaption() const;
   QVariantMap followSpan() const { return m_followSpan; }
+  QString performer() const;
+  QString performanceSource() const;
+  bool performancePlayed() const;
 
 signals:
   void recordingsChanged();
@@ -177,6 +222,7 @@ signals:
   void activeSyncBeatChanged();
   void followingChanged();
   void followSpanChanged();
+  void performanceChanged();
   /**
    * The performer is playing, or the score is being played: the video isn't
    * to play over them.
@@ -184,6 +230,7 @@ signals:
   void pauseRequested();
   /** The video is to go to `seconds` (into the video, not the piece). */
   void seekRequested(double seconds);
+  void recordingStateChanged();
 
 private:
   void update();
@@ -201,10 +248,13 @@ private:
   std::optional<RecordingSync>
   readSync(const ScoreRecording &, const std::vector<PlayedBar> &bars) const;
   /**
-   * The timing the score is played with, for the player: that of the video
-   * being watched, if it has a sync, else of the first that has one.
+   * The timing the score is played with, for the player: the performance's,
+   * if one is played, else that of the video being watched, if it has a
+   * sync, else of the first that has one.
    */
   void updateTempoCurve();
+  /** The piece's performance (its transcription), for the sequencer. */
+  void playPerformance();
   /** Where the sync of the video being watched is kept; empty if nowhere. */
   QString syncPath() const;
   /** The anchors changed: saved, and told. */
@@ -226,6 +276,12 @@ private:
   double m_startSeconds = 0.0;
   std::shared_ptr<const RecordingTimeline> m_timeline;
   std::shared_ptr<const RecordingTimeline> m_tempoCurve;
+  /** The piece's performance, if it has one, as transcribed. */
+  Transcription m_transcription;
+  std::shared_ptr<const RecordingTimeline> m_performanceCurve;
+  /** What playPerformance last gave the sequencer, and which one. */
+  Performance m_performanceSent;
+  std::weak_ptr<IOrchestrionSequencer> m_performanceSequencer;
   /** Whether the player followed the video, as last told. */
   bool m_following = false;
   /** Where the video is, from what its player tells. */

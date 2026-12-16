@@ -73,6 +73,8 @@ set(MODULE_SRC
     IBuiltInEffects.h
     IEffectChain.h
     IOutputLatency.h
+    ISynthesizerEar.h
+    internal/SynthesizerEar.h
     ReverbPresets.h
     ITrackChannelMapper.h
     ISynthesizerConnector.h

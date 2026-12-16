@@ -26,13 +26,14 @@
 #include "PositionEstimation/PositionTracker.h"
 #include "internal/FollowerThread.h"
 #include "internal/OrnamentSchedule.h"
+#include "internal/PerformancePlayback.h"
 #include "internal/PlayThread.h"
 #include "internal/ScoreEvents.h"
 #include "internal/VoiceSequencer.h"
 
 #include <array>
-#include <atomic>
 #include <async/asyncable.h>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -50,6 +51,8 @@
 #include <vector>
 
 #include "OrchestrionCommon/OrchestrionIoc.h"
+#include "PedalFollower.h"
+#include "PlayedLog.h"
 #include "RepeatPasses.h"
 namespace dgk
 {
@@ -61,7 +64,9 @@ namespace dgk
  * modes, loop, ...) when they change.
  */
 class OrchestrionSequencer : public dgk::Injectable,
-                             public muse::async::Asyncable
+                             public muse::async::Asyncable,
+                             public std::enable_shared_from_this<
+                                 OrchestrionSequencer>
 {
   // Read once, on the main thread, as it is constructed
   dgk::Inject<mu::project::IProjectSession> projectSession{this};
@@ -79,14 +84,39 @@ public:
   /**
    * `staffEvents` are what the Notes mode follows the performer along, staff
    * by staff — right hand first — (see GetScoreEvents), at first at the
-   * tempo of `firstChord`, one of the hands' (see NominalTicksPerMs).
+   * tempo of `firstChord`, one of the hands' (see NominalTicksPerMs);
+   * `scoreEvents`, both staves', what a performance is aligned to.
    */
   OrchestrionSequencer(PlayThread &, InstrumentIndex, HandVoices rightHand,
                        HandVoices leftHand, PedalSequence,
                        std::array<std::vector<ScoreEvent>, 2> staffEvents,
                        std::array<std::vector<ScoreNote>, 2> staffNotes,
+                       std::vector<ScoreEvent> scoreEvents,
                        const IChord *firstChord);
   ~OrchestrionSequencer();
+
+  /** Both staves' events; any thread: they don't change. */
+  const std::vector<ScoreEvent> &ScoreEvents() const { return m_scoreEvents; }
+  /**
+   * The tempo the performer is first expected at, in ticks per millisecond:
+   * the first chord's (see IChord::GetNominalBpm, with the tempo multiplier),
+   * 120 quarters per minute if there is none.
+   */
+  double NominalTicksPerMs() const;
+  /** How a performance played the score; null for none. */
+  void SetPerformed(std::shared_ptr<const PerformedScore>);
+  /**
+   * How fast the automatic player plays the performance, for the strikes
+   * it makes: its ornaments as fast; none for other strikes (a
+   * performer's), whose ornaments go by the performer's tempo.
+   */
+  void SetPerformanceRate(std::optional<double>);
+  /**
+   * The automatic player changes the sustain pedal as the performance did
+   * (NextAutoPlayEvents::pedal): the score's pedalling stands aside until
+   * it stops (AllNotesOff); a foot pedalling wins.
+   */
+  void OnPerformedPedal(bool down);
 
   /**
    * A key the performer played. It goes to the staff it is for, going by the
@@ -135,8 +165,15 @@ public:
    * SequencerProxy, which relays them to the main thread.
    */
   void SetOutputObserver(std::function<void(const EventVariant &)>);
+  /**
+   * Keeps a log of what is played (PlayedLog), written to `path` when
+   * playing stops and when this goes; before anything is played.
+   */
+  void LogPlayed(std::string path, std::vector<PlayedLog::Bar>);
   /** The score's repeats; before it is used, or it is taken to have none. */
   void SetRepeatPasses(RepeatPasses);
+  /** That log, as it is (playing stopped). */
+  void WritePlayedLog() const;
   using MainThreadPoster = std::function<void(std::function<void()>)>;
   /**
    * What runs tasks on the main thread for it, in order (recording a chord's
@@ -282,6 +319,42 @@ private:
     std::chrono::steady_clock::time_point time;
   };
 
+  /**
+   * Where the chord is struck playing the performance: with the first of its
+   * graces before it the performer played, if any (see
+   * PerformedScore::StruckFrom).
+   */
+  static int PerformedStrikeTick(const IChord &, const PerformedScore &);
+  /**
+   * The chord's ornament (`scheduled`) as performed, struck at `strikeMs`
+   * of the performance, its steps as loud relative to `reference`; none if
+   * it wasn't. Grace notes before the chord included: struck with the
+   * first, not ahead of the chord. Left out (the chord struck once, nothing
+   * else): the chord alone.
+   */
+  std::optional<OrnamentSchedule>
+  PerformedOrnament(const IChord &, const OrnamentSchedule &scheduled,
+                    const PerformedScore &, float reference,
+                    std::optional<double> strikeMs) const;
+  /**
+   * When the machine lets go of the hand's chord: the earliest of its
+   * voices', each as performed if a performance is played, else as its
+   * articulation says (IChord::GetReleaseTick).
+   */
+  std::optional<Tick> ReleaseTick(const Hand &) const;
+  /**
+   * When in the performance the chord is struck: the automatic player
+   * strikes the event's earliest note; a performer, the hand's
+   * (`handStrikeMs`).
+   */
+  std::optional<double>
+  PerformanceStrikeMs(const IChord &, const PerformedScore &,
+                      std::optional<double> handStrikeMs) const;
+  /**
+   * The time now for a ms of the performance at the chord: as the automatic
+   * player plays it, or the performer, against the performance's tempo.
+   */
+  double PerformanceMsScale(const IChord &, const PerformedScore &) const;
   void SendTransitions(std::map<TrackIndex, ChordTransition>,
                        std::optional<float> velocity = std::nullopt,
                        bool isLeftHand = false);
@@ -407,12 +480,6 @@ private:
    */
   void OnStaffModesChanged();
   /**
-   * The tempo the performer is first expected at, in ticks per millisecond:
-   * the first chord's (see IChord::GetNominalBpm), 120 quarters per minute if
-   * there is none.
-   */
-  double NominalTicksPerMs() const;
-  /**
    * Back to the loop's start from its end: a jump, but one the performance
    * carries on through, its tempo estimate moved back with the position
    * rather than started over. `before` is where the staves playing were next
@@ -422,8 +489,9 @@ private:
                 const std::function<std::optional<Tick>()> &next);
   /** The voices of the staves not muted. */
   std::vector<const VoiceSequencer *> PlayingVoices() const;
-  /** The next of their chords, with repeats. */
-  std::optional<int> NextChordTick() const;
+  /** The next of their chords (later than `after`), with repeats. */
+  std::optional<int>
+  NextChordTick(std::optional<int> after = std::nullopt) const;
   /**
    * Where the performer is, with repeats: at the last chord struck, or,
    * none struck since the last jump, where it went.
@@ -432,9 +500,20 @@ private:
   /**
    * Puts the pedal where the hands want it: down when the hands that are down
    * all stand within one and the same pedal span, up when they stand in
-   * different spans or in none, unchanged when no hand is down.
+   * different spans or in none, unchanged when no hand is down. Not if it
+   * follows a performance's (FollowPerformedPedal).
    */
   void UpdatePedal();
+  /**
+   * The hands struck these chords, not played by the automatic player:
+   * pedals as the performance did there, and until the next strike.
+   */
+  void FollowPerformedPedal(const std::map<TrackIndex, ChordTransition> &);
+  /** Makes the performance's next pedal change when it is due. */
+  void SchedulePerformedPedal();
+  void DoPedalAction(PedalFollower::Action);
+  /** No performed pedal change to come until the next strike. */
+  void ResetPedalFollower();
   /**
    * Queues the pedal event for the pedal thread. A lift supersedes a pending
    * press. A press of the score's pedalling waits until the pedal has been up
@@ -455,8 +534,14 @@ private:
    * `strum`: spreads the note-ons a little, at random. `rollMs`: strikes
    * them in the order given, this far apart instead (an arpeggio).
    */
-  void PostNoteEvents(NoteEvents events, bool strum = true,
-                      std::optional<double> rollMs = std::nullopt);
+  /**
+   * `noteonDelays`, by pitch: strikes them this long after the others,
+   * instead (a performance's).
+   */
+  void PostNoteEvents(
+      NoteEvents events, bool strum = true,
+      std::optional<double> rollMs = std::nullopt,
+      const std::map<int, std::chrono::microseconds> &noteonDelays = {});
 
   /**
    * Feeds the performance's tempo estimate (m_tempo) the onset of the chords
@@ -663,12 +748,32 @@ private:
   Modes m_modes;
   mu::notation::LoopBoundaries m_loop;
   std::mutex m_outputObserverMutex;
+  std::unique_ptr<PlayedLog> m_playedLog;
+  std::string m_playedLogPath;
+  std::vector<PlayedLog::Bar> m_playedLogBars;
   std::function<void(const EventVariant &)> m_outputObserver;
   MainThreadPoster m_mainThreadPoster;
   muse::async::Channel<std::shared_ptr<const PositionTracker>> m_tempoChanged;
 
   /** What the Notes mode follows, staff by staff ([0]=right, [1]=left). */
   const std::array<std::vector<ScoreEvent>, 2> m_staffEvents;
+  const std::vector<ScoreEvent> m_scoreEvents;
+  std::shared_ptr<const PerformedScore> m_performed;
+  std::optional<double> m_performanceRate;
+  /** The next of the performance's pedal changes to play; none: to find. */
+  std::optional<size_t> m_nextPedalChange;
+  /** Whether the automatic player pedals as the performance did. */
+  bool m_pedalByPerformance = false;
+  /** The performance's pedal, when it isn't the automatic player's to play. */
+  PedalFollower m_pedalFollower;
+  /** Changes when what SchedulePerformedPedal posted no longer holds. */
+  unsigned m_pedalFollowGeneration = 0;
+  PlayThread &m_playThread;
+  /**
+   * Each hand's loudest note performed at its last strike that had one
+   * ([0]=right, [1]=left): for a strike none of whose notes was.
+   */
+  std::array<std::optional<float>, 2> m_performedLoudest;
   /** Each staff's notes, for the automatic player ([0]=right, [1]=left). */
   const std::array<std::vector<ScoreNote>, 2> m_staffNotes;
   struct AutoPlayNote

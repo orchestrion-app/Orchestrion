@@ -23,6 +23,7 @@
 #include <async/channel.h>
 #include <async/notification.h>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -71,15 +72,27 @@ public:
    * (clicked it, say) while it was being followed.
    */
   virtual muse::async::Channel<double> RecordingSeekRequested() const = 0;
+  /**
+   * Whether playing along with a recording sounds, as the score would play:
+   * to hear how it compares. Silent until told otherwise.
+   */
+  virtual void SetFollowingAudible(bool audible) = 0;
+  /**
+   * While set, play asks `play` rather than playing the score: something
+   * else plays, the score following it (see FollowRecording). Stop stops
+   * the following as usual. Null: play plays the score.
+   */
+  virtual void SetPlayDelegate(std::function<void()> play) = 0;
   /** Whether it is playing along with a recording (see FollowRecording). */
   virtual bool IsFollowing() const = 0;
   /**
    * Plays the score as a recording plays it, by its `timeline`, rather than
    * at the score's tempo (the tempo multiplier still applies). Null: at the
-   * score's tempo.
+   * score's tempo. `leavesOut`: what the recording leaves out (a repeat, see
+   * RecordingTimeline::Skips) isn't played either.
    */
-  virtual void
-  SetTempoCurve(std::shared_ptr<const RecordingTimeline> timeline) = 0;
+  virtual void SetTempoCurve(std::shared_ptr<const RecordingTimeline> timeline,
+                             bool leavesOut = false) = 0;
 };
 
 using IOrchestrionPlayerPtr = std::shared_ptr<IOrchestrionPlayer>;

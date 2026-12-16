@@ -84,6 +84,12 @@ public:
   std::optional<Position> PositionAt(double seconds) const;
 
   /**
+   * As PositionAt, in ticks with repeats, but past the last beat on at its
+   * pace, however long after: what the performer held on at the end.
+   */
+  std::optional<int> TickAt(double seconds) const;
+
+  /**
    * When the recording plays `tick` (with repeats); none for a part of the
    * score it skips or doesn't reach.
    */
@@ -96,17 +102,28 @@ public:
   const RecordingBeat *NextPlayed(int tick) const;
 
   /**
+   * Whether the recording leaves out the score at `tick` (with repeats): a
+   * repeat it doesn't play, between two parts it plays, or past its end
+   * (from the bars), another pass of something it played. Not what comes
+   * before it starts.
+   */
+  bool Skips(int tick) const;
+
+  /**
    * How fast the recording plays the score at `tick`, in seconds per tick:
    * between the beats around it; where it doesn't play it (a repeat it
    * skips, before its start, past its end), as it plays another pass of the
    * same bar, else at its usual pace (the median), not slowed by its
-   * ritardandi. None if no two beats are played one after the other.
+   * ritardandi; past its last beat, at that beat's pace. None if no two
+   * beats are played one after the other.
    */
   std::optional<double> SecondsPerTick(int tick) const;
 
 private:
   /** How far the music played from beat `i` reaches before the next beat. */
   int ReachedTicks(size_t i) const;
+  /** The pace of the last beat, in seconds per tick. */
+  double LastPace() const;
   /** The pace between the beats played around `tick`, if it is played. */
   std::optional<double> PlayedPace(int tick) const;
 

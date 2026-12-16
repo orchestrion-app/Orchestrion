@@ -20,6 +20,8 @@
 
 #include "OrchestrionSequencer/IOrchestrion.h"
 #include "OrchestrionSequencer/IOrchestrionSequencerConfiguration.h"
+#include "OrchestrionShell/IPerformanceChoice.h"
+#include "OrchestrionShell/IRecordingComparison.h"
 #include "OrchestrionSynthesis/IEffectChain.h"
 #include "OrchestrionSynthesis/IOutputLatency.h"
 
@@ -61,6 +63,8 @@ class OrchestrionActionController : public muse::actions::Actionable,
   dgk::Inject<IOrchestrionSequencerConfiguration> sequencerConfig{this};
   dgk::Inject<IEffectChain> effectChain{this};
   dgk::Inject<muse::actions::IActionsDispatcher> dispatcher{this};
+  dgk::Inject<IPerformanceChoice> performanceChoice{this};
+  dgk::Inject<IRecordingComparison> recordingComparison{this};
   dgk::Inject<mu::project::IProjectSession> projectSession{this};
   dgk::Inject<muse::IApplication> application{this};
   dgk::Inject<muse::IGlobalConfiguration> globalConfiguration{this};

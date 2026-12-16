@@ -113,6 +113,9 @@ void OrchestrionMenuModel::load()
       this, [this]
       { createMenus(sequencerConfiguration()->velocityRecordingEnabled()); });
 
+  performanceChoice()->changed().onNotify(
+      this, [this]
+      { createMenus(sequencerConfiguration()->velocityRecordingEnabled()); });
   sequencerConfiguration()->barNumbersVisibleChanged().onNotify(
       this, [this]
       { createMenus(sequencerConfiguration()->velocityRecordingEnabled()); });
@@ -310,7 +313,25 @@ muse::uicomponents::MenuItem *OrchestrionMenuModel::makeViewMenu()
   barNumbersItem->setCheckable(true);
   barNumbersItem->setChecked(sequencerConfiguration()->barNumbersVisible());
 
+  // The open piece as its performance was played (as written if not): only
+  // for a piece that has one.
+  const QString performer = performanceChoice()->performer();
+  MenuItem *const performanceItem = makeMenuItem(
+      actionIds::togglePerformance,
+      performer.isEmpty()
+          ? muse::TranslatableString("appshell/menu/view", "&Play as performed")
+          : muse::TranslatableString("appshell/menu/view",
+                                     "&Play as %1 plays it")
+                .arg(muse::String::fromQString(performer)));
+  performanceItem->setCheckable(true);
+  performanceItem->setChecked(performanceChoice()->played());
+  performanceItem->setEnabled(!performer.isEmpty());
+
   QList<muse::uicomponents::MenuItem *> menu{
+      makeMenuItem(actionIds::goTo,
+                   muse::TranslatableString("appshell/menu/view", "&Go to…")),
+      makeSeparator(),
+      performanceItem,
       jumpAnticipationItem,
       midiIconItem,
       pedalItem,
@@ -642,7 +663,10 @@ OrchestrionMenuModel::makeAdvancedMenu(bool velocityRecordingEnabled)
       sequencerConfiguration()->tempoVisualizationEnabled());
 
   const QList<MenuItem *> menu{
-      item, noteInfoItem, tempoVizItem, makeSeparator(),
+      item,
+      noteInfoItem,
+      tempoVizItem,
+      makeSeparator(),
       makeMenuItem(actionIds::syncVideo,
                    muse::TranslatableString("appshell/menu/advanced",
                                             "&Sync the video with the score")),
@@ -712,7 +736,12 @@ muse::uicomponents::MenuItem *OrchestrionMenuModel::makeDevelopmentMenu()
           gradingItem, makeSeparator(), takeRecordingItem,
           makeMenuItem(actionIds::replayTake,
                        muse::TranslatableString("appshell/menu/development",
-                                                "&Replay a take…"))},
+                                                "&Replay a take…")),
+          makeSeparator(),
+          makeMenuItem(actionIds::showRecordingComparison,
+                       muse::TranslatableString(
+                           "appshell/menu/development",
+                           "&Compare with the recording…"))},
       "menu-orchestrion-development");
 }
 #endif

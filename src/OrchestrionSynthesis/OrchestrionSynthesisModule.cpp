@@ -20,6 +20,8 @@
 #include "IBuiltInEffects.h"
 #include "IEffectChain.h"
 #include "IOutputLatency.h"
+#include "ISynthesizerEar.h"
+#include "internal/SynthesizerEar.h"
 #include "OrchestrionCommon/LatencyTrace.h"
 #include "OrchestrionCommon/OfflineRendering.h"
 #include "OrchestrionCommon/OrchestrionIoc.h"
@@ -75,6 +77,8 @@ void OrchestrionSynthesisModule::registerExports()
   globalIoc()->registerExport<IEffectChain>(moduleName(), m_effectChain);
   globalIoc()->registerExport<IBuiltInEffects>(moduleName(), m_builtInEffects);
   globalIoc()->registerExport<IOutputLatency>(moduleName(), m_outputLatency);
+  globalIoc()->registerExport<ISynthesizerEar>(moduleName(),
+                                               std::make_shared<SynthesizerEar>());
 
   // Rendering a video offline, the sound goes to a file
   if (!offlineRendering.audioPath.empty())

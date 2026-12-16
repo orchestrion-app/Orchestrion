@@ -133,6 +133,24 @@ RecordingTimeline::PositionAt(double seconds) const
   return Position{beat.tick + ticks, beat.writtenTick + ticks};
 }
 
+std::optional<int> RecordingTimeline::TickAt(double seconds) const
+{
+  if (m_beats.empty())
+    return std::nullopt;
+  const RecordingBeat &last = m_beats.back();
+  if (seconds > last.seconds)
+    return last.tick +
+           static_cast<int>((seconds - last.seconds) / LastPace());
+  const auto position = PositionAt(seconds);
+  return position ? std::make_optional(position->tick) : std::nullopt;
+}
+
+double RecordingTimeline::LastPace() const
+{
+  return SegmentSeconds(m_beats, m_beats.size() - 1) /
+         m_beats.back().beatTicks;
+}
+
 std::optional<double> RecordingTimeline::SecondsAt(int tick) const
 {
   const auto after = std::upper_bound(m_beats.begin(), m_beats.end(), tick,
@@ -176,6 +194,8 @@ std::optional<double> RecordingTimeline::SecondsPerTick(int tick) const
 {
   if (const auto pace = PlayedPace(tick))
     return pace;
+  if (m_usualPace && tick >= m_beats.back().tick && !Skips(tick))
+    return LastPace();
   // The same place in the score as written, in the passes played: their
   // pace, on average.
   const auto bar =
@@ -199,6 +219,36 @@ std::optional<double> RecordingTimeline::SecondsPerTick(int tick) const
       return sum / passes;
   }
   return m_usualPace;
+}
+
+bool RecordingTimeline::Skips(int tick) const
+{
+  if (m_beats.empty() || tick <= m_beats.front().tick)
+    return false;
+  const auto after = std::upper_bound(m_beats.begin(), m_beats.end(), tick,
+                                      [](int t, const RecordingBeat &beat)
+                                      { return t < beat.tick; });
+  const auto before = static_cast<size_t>(after - m_beats.begin() - 1);
+  // Up to where the beat before reaches, its end excluded: what comes there
+  // comes after the skip.
+  if (tick < m_beats[before].tick + ReachedTicks(before))
+    return false;
+  if (after != m_beats.end())
+    // Unless played on to it, or within a beat before it (grace notes).
+    return after->afterSkip && after->tick - tick > after->beatTicks;
+  // Past the end: a pass of a bar whose written beats were played.
+  const auto bar =
+      std::find_if(m_bars.begin(), m_bars.end(), [tick](const RecordingBar &b)
+                   { return tick >= b.tick && tick < b.tick + b.length; });
+  if (bar == m_bars.end())
+    return false;
+  const int written = bar->writtenTick + tick - bar->tick;
+  return std::any_of(m_beats.begin(), m_beats.end(),
+                     [written](const RecordingBeat &beat)
+                     {
+                       return written >= beat.writtenTick &&
+                              written < beat.writtenTick + beat.beatTicks;
+                     });
 }
 
 const RecordingBeat *RecordingTimeline::NextPlayed(int tick) const

@@ -45,7 +45,11 @@ public:
     return m_recordingSeekRequested;
   }
   bool IsFollowing() const override { return false; }
-  void SetTempoCurve(std::shared_ptr<const RecordingTimeline>) override {}
+  void SetFollowingAudible(bool) override {}
+  void SetPlayDelegate(std::function<void()>) override {}
+  void SetTempoCurve(std::shared_ptr<const RecordingTimeline>, bool) override
+  {
+  }
 
 private:
   muse::async::Notification m_playingChanged;

@@ -28,6 +28,9 @@ import Orchestrion 1.0
 //     ————————————  ◆  Für Elise  ◆  ————————————
 //                  Ludwig van Beethoven
 //
+// with, after the subtitle, an optional credit: "Ludwig van Beethoven · as
+// played by ...".
+//
 // Drawn live rather than baked into the wallpaper so that the rules stay
 // crisp at any window size and the title can sit in the line.
 Item {
@@ -46,6 +49,9 @@ Item {
     signal titleClicked()
     // A right click on the title, at (x, y) of the ornament.
     signal titleContextMenuRequested(real x, real y)
+
+    // After the subtitle, on its line. Ignored without a title.
+    property string credit: ""
 
     readonly property bool titleHovered: titleMouse.containsMouse
 
@@ -71,6 +77,7 @@ Item {
         40)
     readonly property bool hasTitle: root.title.length > 0
     readonly property bool hasSubtitle: hasTitle && root.subtitle.length > 0
+    readonly property bool hasCredit: hasTitle && root.credit.length > 0
     // Kept out of the Text's grouped `font` so that letterSpacing may depend
     // on it without a binding loop.
     readonly property int titlePixelSize: Math.round(
@@ -178,11 +185,13 @@ Item {
     // where the caller put it, subtitle or not).
     Text {
         id: subtitleText
-        visible: root.hasSubtitle
+        visible: root.hasSubtitle || root.hasCredit
         anchors.top: row.bottom
         anchors.topMargin: Math.round(root.titlePixelSize * 0.35)
         anchors.horizontalCenter: parent.horizontalCenter
-        text: root.subtitle
+        text: root.hasCredit
+              ? (root.hasSubtitle ? root.subtitle + "  \u00B7  " : "") + root.credit
+              : root.subtitle
         color: root.metal
         opacity: 0.85
         font.family: titleFont.name
@@ -198,7 +207,7 @@ Item {
     // Under the title (or its subtitle): what clicking it does.
     Text {
         id: chevron
-        anchors.top: root.hasSubtitle ? subtitleText.bottom : row.bottom
+        anchors.top: subtitleText.visible ? subtitleText.bottom : row.bottom
         anchors.topMargin: Math.round(root.titlePixelSize * 0.15)
         anchors.horizontalCenter: parent.horizontalCenter
         visible: opacity > 0
