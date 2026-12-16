@@ -62,7 +62,9 @@ public:
    * of those pitches begun within it ended (its own, NotesBetween, and any
    * other struck while it lasts: a note struck again), in ticks with
    * repeats; never before `minTick`, nor after `end`. None if none of its
-   * notes was performed, or it is Supposed: as written then.
+   * notes was performed, it is Supposed, or a note was heard an octave off
+   * (the transcription's mistake, likely not its end either): as written
+   * then.
    */
   std::optional<int> ReleaseTick(int begin, int end, int minTick,
                                  const std::set<int> &pitches) const;
@@ -89,13 +91,15 @@ public:
    * played: missing among the notes performed, but alone, the events next to
    * it played. Too soft for the transcription, rather than left out: it has
    * an onset, where the timeline has it, and a velocity, softer than the
-   * softest note next to it.
+   * softest note next to it. Or struck again as a note of its pitch ended,
+   * the transcription missing its onset: as loud as that note.
    */
   bool Supposed(int tick) const;
   /**
    * The pitch the performer played for the score's note of `pitch` struck
    * at `tick` (a semitone off: their edition's, or what the transcription
-   * heard); `pitch` if none other.
+   * heard; not an octave off, the transcription's mistake); `pitch` if none
+   * other.
    */
   int PlayedPitch(int tick, int pitch) const;
   /** When the note of `pitch` struck at `tick` was, in ms. */
@@ -171,9 +175,12 @@ bool StruckAtOnce(const std::vector<PerformedNote> &notes);
  * What was played before the strike is cut short: the step under way then
  * is the first; one begun after it is waited for, in silence. Each step as
  * loud, relative to `reference` (the strike's velocity, 0 to 1), as its
- * loudest note was. None if fewer than two steps are left.
+ * loudest note was. Those from `chordMs` on, if given (graces before a
+ * chord: the chord's own notes), are one step: the chord, its notes not
+ * cutting each other short. None if fewer than two steps are left.
  */
 std::optional<OrnamentSchedule>
 PerformedOrnament(const std::vector<PerformedNote> &notes, double strikeMs,
-                  double msScale, float reference);
+                  double msScale, float reference,
+                  std::optional<double> chordMs = std::nullopt);
 } // namespace dgk

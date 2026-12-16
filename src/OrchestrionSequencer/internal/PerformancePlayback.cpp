@@ -52,6 +52,32 @@ std::vector<RecordingBar> Stretches(const std::vector<ScoreEvent> &events)
     stretches.back().length = events.back().tick - stretches.back().tick + 1;
   return stretches;
 }
+/**
+ * `notes` struck as the pedal was changed (after it went up, or just
+ * before) and let go of a little before it went down again, held until it
+ * did: caught by it, as they sound in the recording (the transcription
+ * ends them too early). Not those it went up to damp.
+ */
+std::vector<PerformedNote> CaughtByThePedal(std::vector<PerformedNote> notes,
+                                            const std::vector<PedalChange> &pedal)
+{
+  constexpr double kCatchMs = 100.0;
+  /** How early before the pedal went up a note is struck with the change. */
+  constexpr double kChangeMs = 50.0;
+  /** After the pedal went down, that the dampers have fallen first. */
+  constexpr double kHeldMs = 20.0;
+  for (PerformedNote &note : notes)
+    for (size_t c = 1; c < pedal.size(); ++c)
+      if (pedal[c].down && !pedal[c - 1].down &&
+          note.onsetMs >= pedal[c - 1].ms - kChangeMs &&
+          pedal[c].ms > note.offsetMs &&
+          pedal[c].ms <= note.offsetMs + kCatchMs)
+      {
+        note.offsetMs = pedal[c].ms + kHeldMs;
+        break;
+      }
+  return notes;
+}
 } // namespace
 
 /**
@@ -59,7 +85,9 @@ std::vector<RecordingBar> Stretches(const std::vector<ScoreEvent> &events)
  * notes it left aside of their very pitch (or, for an event of which
  * nothing was played, a semitone off), the nearest: within
  * `kChordMs` of their event, if it has a time; else between its
- * neighbours' (by `kRecoverMs` either side), where it falls between them.
+ * neighbours' (from `kRecoverMs` before the one before: played early), where
+ * it falls between them. Not after the one after: a note that late is
+ * another event's.
  * Not for an event in a part the performer skipped (a repeat).
  * Notes the performer played out of the score's order
  * (a bass ahead of the melody it comes after, an ornament's note ahead of
@@ -119,7 +147,7 @@ PerformanceAlignment WithNotesRecovered(const std::vector<ScoreEvent> &events,
           std::max(1, events[*after].tick - events[*before].tick);
       expectedMs = fromMs + fraction * (toMs - fromMs);
       lowMs = fromMs - kRecoverMs;
-      highMs = toMs + kRecoverMs;
+      highMs = toMs;
     }
     for (size_t p = 0; p < aligned.notes.size() && p < events[e].pitches.size();
          ++p)
@@ -169,7 +197,9 @@ struct PerformanceBuilder
    * played, given the notes of their pitches (not an ornament's) a note
    * performed before still sounds over: struck when the timeline has them,
    * as loud as that note, ending with it. A note struck again while it
-   * sounds (under the pedal) is one long note to the transcription.
+   * sounds (under the pedal) is one long note to the transcription. Unless
+   * that note ends right after: then it was cut where struck again, its
+   * onset missed, and the event is Supposed.
    */
   static void StruckUnderHeldNotes(const std::vector<ScoreEvent> &events,
                                    PerformedScore &performed);
@@ -188,6 +218,8 @@ void PerformanceBuilder::StruckUnderHeldNotes(
 {
   /** How long the held note must have sounded before, and go on after. */
   constexpr double kHeldMs = 100.0;
+  /** How soon after the strike a note cut there by the transcription ends. */
+  constexpr double kCutMs = 250.0;
   for (const ScoreEvent &event : events)
   {
     if (!performed.LeftOut(event.tick))
@@ -213,6 +245,8 @@ void PerformanceBuilder::StruckUnderHeldNotes(
         continue;
       PerformedNote note = *held;
       note.onsetMs = strikeMs;
+      if (held->offsetMs < strikeMs + kCutMs)
+        struck.supposed = true;
       struck.struck.push_back(note);
       struck.scorePitches.push_back(pitch);
     }
@@ -285,7 +319,8 @@ std::optional<float> PerformedScore::Velocity(int tick, int pitch) const
 int PerformedScore::PlayedPitch(int tick, int pitch) const
 {
   const PerformedNote *note = Struck(tick, pitch);
-  return note ? note->pitch : pitch;
+  // An octave off is what the transcription heard, not what was played.
+  return note && std::abs(note->pitch - pitch) < 12 ? note->pitch : pitch;
 }
 
 std::vector<PerformedNote>
@@ -356,6 +391,13 @@ PerformedScore::ReleaseTick(int begin, int end, int minTick,
   const std::vector<PerformedNote> notes = NotesBetween(begin, end, pitches);
   if (notes.empty() || !m_timeline || Supposed(begin))
     return std::nullopt;
+  for (auto event = m_events.lower_bound(begin);
+       event != m_events.end() && event->first < end; ++event)
+    for (size_t i = 0; i < event->second.struck.size(); ++i)
+      if (pitches.count(event->second.scorePitches[i]) &&
+          std::abs(event->second.struck[i].pitch -
+                   event->second.scorePitches[i]) >= 12)
+        return std::nullopt;
   double offMs = notes.front().offsetMs;
   for (const PerformedNote &note : notes)
     offMs = std::max(offMs, note.offsetMs);
@@ -372,10 +414,10 @@ PerformedScore::ReleaseTick(int begin, int end, int minTick,
       if (pitches.count(note->pitch))
         offMs = std::max(offMs, note->offsetMs);
   }
-  const auto position = m_timeline->PositionAt(offMs / 1000.0);
-  if (!position)
+  const auto tick = m_timeline->TickAt(offMs / 1000.0);
+  if (!tick)
     return std::nullopt;
-  return std::clamp(position->tick, std::min(minTick, end), end);
+  return std::clamp(*tick, std::min(minTick, end), end);
 }
 
 std::optional<double> PerformedScore::TicksPerMsAt(int tick) const
@@ -389,10 +431,11 @@ std::optional<double> PerformedScore::TicksPerMsAt(int tick) const
 
 PerformancePlayback
 PerformanceBuilder::Make(const std::vector<ScoreEvent> &events,
-                         const std::vector<PerformedNote> &notes,
+                         const std::vector<PerformedNote> &transcribed,
                          const PerformanceAlignment &given,
                          const std::vector<PedalChange> &pedal)
 {
+  const std::vector<PerformedNote> notes = CaughtByThePedal(transcribed, pedal);
   PerformancePlayback playback;
   if (given.events.size() != events.size())
     return playback;
@@ -432,11 +475,20 @@ PerformanceBuilder::Make(const std::vector<ScoreEvent> &events,
     if (!struck.struck.empty() || !struck.trill.empty())
       performed->m_events[event.tick] = std::move(struck);
 
-    // Times in order only: one at or before the last is the alignment's
-    // doubt, and the timeline wants them rising.
-    if (!strikeMs ||
-        (!beats.empty() && *strikeMs / 1000.0 <= beats.back().seconds))
+    // Times in order only, the timeline wants them rising: one a little
+    // before the last, the hands apart (a run's note before the other hand's
+    // written earlier), right after it; one long before is the alignment's
+    // doubt.
+    if (!strikeMs)
       continue;
+    double beatSeconds = *strikeMs / 1000.0;
+    if (!beats.empty() && beatSeconds <= beats.back().seconds)
+    {
+      constexpr double kApartSeconds = 0.1;
+      if (beats.back().seconds - beatSeconds > kApartSeconds)
+        continue;
+      beatSeconds = beats.back().seconds + 0.001;
+    }
     const int next = i + 1 < events.size() ? events[i + 1].tick : event.tick;
     const int beatTicks =
         next > event.tick
@@ -452,7 +504,7 @@ PerformanceBuilder::Make(const std::vector<ScoreEvent> &events,
       afterSkip = written > 0 && event.tick - before.tick > written;
     }
     beats.push_back({event.tick, event.writtenTick, beatTicks,
-                     *strikeMs / 1000.0, afterSkip});
+                     beatSeconds, afterSkip});
     last = i;
   }
 
@@ -465,18 +517,23 @@ PerformanceBuilder::Make(const std::vector<ScoreEvent> &events,
   }
   // The pedal where it was changed in the score: before the first event,
   // at it; a change no later in the score than the one before, with it
-  // (the last of them stands).
+  // (the last of them stands). None after the first lift once the last note
+  // has ended: there is nothing left to sound.
+  double lastOffMs = 0.0;
+  for (const PerformedNote &note : notes)
+    lastOffMs = std::max(lastOffMs, note.offsetMs);
   if (playback.timeline)
     for (const PedalChange &change : pedal)
     {
-      const auto position = playback.timeline->PositionAt(change.ms / 1000.0);
-      const int tick =
-          position ? position->tick : playback.timeline->Beats().front().tick;
+      const int tick = playback.timeline->TickAt(change.ms / 1000.0)
+                           .value_or(playback.timeline->Beats().front().tick);
       auto &changes = performed->m_pedal;
       if (!changes.empty() && changes.back().tick >= tick)
         changes.back().down = change.down;
       else
         changes.push_back({tick, change.down});
+      if (!change.down && change.ms >= lastOffMs)
+        break;
     }
   if (!performed->m_events.empty())
   {
@@ -513,7 +570,8 @@ bool StruckAtOnce(const std::vector<PerformedNote> &notes)
 
 std::optional<OrnamentSchedule>
 PerformedOrnament(const std::vector<PerformedNote> &notes, double strikeMs,
-                  double msScale, float reference)
+                  double msScale, float reference,
+                  std::optional<double> chordMs)
 {
   if (reference <= 0.f || msScale <= 0.0)
     return std::nullopt;
@@ -524,10 +582,15 @@ PerformedOrnament(const std::vector<PerformedNote> &notes, double strikeMs,
     int velocity = 0;
   };
   std::vector<Step> steps;
+  bool inChord = false;
   for (const PerformedNote &note : notes)
   {
-    if (steps.empty() || note.onsetMs - steps.back().onsetMs > kTogetherMs)
+    const bool chordNote = chordMs && note.onsetMs >= *chordMs - kTogetherMs;
+    if (steps.empty() ||
+        (chordNote ? !inChord
+                   : note.onsetMs - steps.back().onsetMs > kTogetherMs))
       steps.push_back({note.onsetMs, {}, 0});
+    inChord |= chordNote;
     Step &step = steps.back();
     if (std::find(step.pitches.begin(), step.pitches.end(), note.pitch) ==
         step.pitches.end())

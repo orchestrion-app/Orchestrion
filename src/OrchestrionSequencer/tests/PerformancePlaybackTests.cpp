@@ -156,6 +156,60 @@ TEST(PerformancePlaybackTests, RecoversANotePlayedASemitoneOff)
   EXPECT_EQ(playback.performed->PlayedPitch(0, 72), 72);
 }
 
+TEST(PerformancePlaybackTests, PlaysAsWrittenANoteHeardAnOctaveOff)
+{
+  // The middle note heard an octave higher, a blip.
+  const std::vector<ScoreEvent> events{
+      {0, {72}, 0}, {quarter, {59}, quarter}, {2 * quarter, {74}, 2 * quarter}};
+  const std::vector<PerformedNote> notes{{1000.0, 1400.0, 72, 70},
+                                         {1500.0, 1510.0, 71, 60},
+                                         {2000.0, 2400.0, 74, 70}};
+  PerformanceAlignment alignment;
+  alignment.events.resize(3);
+  alignment.events[0] = {1000.0, {0}, {}};
+  alignment.events[1] = {1500.0, {1}, {}};
+  alignment.events[2] = {2000.0, {2}, {}};
+  const auto playback = MakePerformancePlayback(events, notes, alignment);
+  ASSERT_TRUE(playback.performed);
+  // When and how loud as heard, the pitch and the release as written.
+  EXPECT_DOUBLE_EQ(*playback.performed->Onset(quarter, 59), 1500.0);
+  EXPECT_FLOAT_EQ(*playback.performed->Velocity(quarter, 59), 60 / 127.f);
+  EXPECT_EQ(playback.performed->PlayedPitch(quarter, 59), 59);
+  EXPECT_FALSE(playback.performed
+                   ->ReleaseTick(quarter, 2 * quarter, quarter + 30, {59})
+                   .has_value());
+  EXPECT_TRUE(
+      playback.performed->ReleaseTick(0, quarter, 30, {72}).has_value());
+}
+
+TEST(PerformancePlaybackTests, RecoversNoNotePlayedAfterTheNextEvent)
+{
+  // Eighths G1 G2 G1 G2 (one each 100 ms), the second G2 left out; the
+  // next bar's G2 comes 200 ms after the last G1.
+  const std::vector<ScoreEvent> events{{0, {31}, 0},
+                                       {quarter / 2, {43}, quarter / 2},
+                                       {quarter, {31}, quarter},
+                                       {3 * quarter / 2, {43}, 3 * quarter / 2},
+                                       {2 * quarter, {31}, 2 * quarter}};
+  const std::vector<PerformedNote> notes{{1000.0, 1080.0, 31, 60},
+                                         {1100.0, 1180.0, 43, 60},
+                                         {1200.0, 1280.0, 31, 60},
+                                         {1300.0, 1380.0, 31, 60},
+                                         {1500.0, 1580.0, 43, 60}};
+  PerformanceAlignment alignment;
+  alignment.events.resize(5);
+  alignment.events[0] = {1000.0, {0}, {}};
+  alignment.events[1] = {1100.0, {1}, {}};
+  alignment.events[2] = {1200.0, {2}, {}};
+  alignment.events[3] = {std::nullopt, {PerformanceAlignment::none}, {}};
+  alignment.events[4] = {1300.0, {3}, {}};
+  alignment.added = {4};
+  const auto playback = MakePerformancePlayback(events, notes, alignment);
+  ASSERT_TRUE(playback.performed);
+  const auto onset = playback.performed->Onset(3 * quarter / 2, 43);
+  EXPECT_TRUE(!onset || *onset < 1300.0);
+}
+
 TEST(PerformancePlaybackTests, TellsWhatThePerformerLeftOut)
 {
   // The third and fourth notes of the first pass not played.
@@ -224,6 +278,33 @@ TEST(PerformancePlaybackTests, StrikesAgainANoteTheTranscriptionHeldOn)
   EXPECT_DOUBLE_EQ(*performed.Onset(2 * quarter, 64), 2000.0);
   EXPECT_FLOAT_EQ(*performed.Velocity(2 * quarter, 64), 50 / 127.f);
   EXPECT_DOUBLE_EQ(*performed.Onset(3 * quarter, 71), 2500.0);
+}
+
+TEST(PerformancePlaybackTests, SupposesANoteStruckAgainAsTheHeldOneEnds)
+{
+  // As above, the first E ending just after the second is due: cut there by
+  // the transcription, which missed the second's onset.
+  const std::vector<ScoreEvent> events{{0, {64}, 0},
+                                       {quarter, {67}, quarter},
+                                       {2 * quarter, {64}, 2 * quarter},
+                                       {3 * quarter, {71}, 3 * quarter}};
+  const std::vector<PerformedNote> notes{{1000.0, 2150.0, 64, 50},
+                                         {1500.0, 2700.0, 67, 40},
+                                         {2500.0, 2900.0, 71, 60}};
+  PerformanceAlignment alignment;
+  alignment.events.resize(4);
+  alignment.events[0] = {1000.0, {0}, {}};
+  alignment.events[1] = {1500.0, {1}, {}};
+  alignment.events[2] = {std::nullopt, {PerformanceAlignment::none}, {}};
+  alignment.events[3] = {2500.0, {2}, {}};
+  const auto playback = MakePerformancePlayback(events, notes, alignment);
+  ASSERT_TRUE(playback.performed);
+  const PerformedScore &performed = *playback.performed;
+  // As loud as the first, let go of as written.
+  EXPECT_TRUE(performed.Supposed(2 * quarter));
+  EXPECT_FLOAT_EQ(*performed.Velocity(2 * quarter, 64), 50 / 127.f);
+  EXPECT_FALSE(performed.ReleaseTick(2 * quarter, 3 * quarter, 2 * quarter,
+                                     {64}));
 }
 
 TEST(PerformancePlaybackTests, DoesNotStrikeAgainANoteNotHeldOn)
@@ -304,6 +385,33 @@ TEST(PerformancePlaybackTests, GivesAChordItsGracesAhead)
   EXPECT_EQ(performed.StruckFrom(0, 120), 0);
 }
 
+TEST(PerformancePlaybackTests, LetsThePedalCatchANoteLetGoOfJustBefore)
+{
+  // A half-note bass struck as the pedal is changed, let go of 40 ms before
+  // the pedal goes down again; the next bass, long before.
+  const std::vector<ScoreEvent> events{{0, {35}, 0}, {2 * quarter, {33}, 2 * quarter}};
+  const std::vector<PerformedNote> notes{{1000.0, 1060.0, 35, 80},
+                                         {2000.0, 2050.0, 33, 80}};
+  PerformanceAlignment alignment;
+  alignment.events.resize(2);
+  alignment.events[0] = {1000.0, {0}, {}};
+  alignment.events[1] = {2000.0, {1}, {}};
+  const auto playback = MakePerformancePlayback(
+      events, notes, alignment,
+      {{990.0, false}, {1100.0, true}, {1900.0, false}, {2300.0, true}});
+  ASSERT_TRUE(playback.performed);
+  // Held until the pedal held it, a fifth of the way to the next bass.
+  const auto caught =
+      playback.performed->ReleaseTick(0, 2 * quarter, 30, {35});
+  ASSERT_TRUE(caught);
+  EXPECT_NEAR(*caught, 2 * quarter * 120 / 1000, 2);
+  // Not one the pedal comes down long after.
+  const auto notCaught =
+      playback.performed->ReleaseTick(2 * quarter, 4 * quarter, 2 * quarter + 30, {33});
+  ASSERT_TRUE(notCaught);
+  EXPECT_LT(*notCaught, 2 * quarter + quarter / 5);
+}
+
 TEST(PerformancePlaybackTests, PlacesThePedalInTheScore)
 {
   const SkippedRepeat performance;
@@ -353,8 +461,9 @@ TEST(PerformancePlaybackTests, StrikesAnEventWithItsEarliestNote)
 
 TEST(PerformancePlaybackTests, StrikesAnEventPlayedAheadInOrder)
 {
-  // Three events, the second's bass played ahead of the first: it can't be
-  // struck before the first, so it is struck between its neighbours.
+  // Three events, the second's bass played a little ahead of the first: it
+  // can't be struck before the first, so it is struck right after it, its
+  // other note when played.
   const std::vector<ScoreEvent> events{{0, {72}, 0},
                                        {quarter, {60, 74}, quarter},
                                        {2 * quarter, {76}, 2 * quarter}};
@@ -369,8 +478,30 @@ TEST(PerformancePlaybackTests, StrikesAnEventPlayedAheadInOrder)
   alignment.events[2] = {2000.0, {3}, {}};
   const auto playback = MakePerformancePlayback(events, notes, alignment);
   ASSERT_TRUE(playback.performed);
-  EXPECT_DOUBLE_EQ(*playback.performed->StrikeMs(quarter), 1500.0);
+  EXPECT_DOUBLE_EQ(*playback.performed->StrikeMs(quarter), 1001.0);
+  EXPECT_DOUBLE_EQ(*playback.performed->Onset(quarter, 74), 1600.0);
   EXPECT_DOUBLE_EQ(*playback.performed->StrikeMs(0), 1000.0);
+}
+
+TEST(PerformancePlaybackTests, StrikesBetweenItsNeighboursAnEventPlayedLongAhead)
+{
+  // As above, the bass played long ahead of the first: the alignment's
+  // doubt, struck between its neighbours.
+  const std::vector<ScoreEvent> events{{0, {72}, 0},
+                                       {quarter, {60, 74}, quarter},
+                                       {2 * quarter, {76}, 2 * quarter}};
+  const std::vector<PerformedNote> notes{{700.0, 1900.0, 60, 50},
+                                         {1000.0, 1400.0, 72, 70},
+                                         {1600.0, 1900.0, 74, 70},
+                                         {2000.0, 2400.0, 76, 70}};
+  PerformanceAlignment alignment;
+  alignment.events.resize(3);
+  alignment.events[0] = {1000.0, {1}, {}};
+  alignment.events[1] = {700.0, {0, 2}, {}};
+  alignment.events[2] = {2000.0, {3}, {}};
+  const auto playback = MakePerformancePlayback(events, notes, alignment);
+  ASSERT_TRUE(playback.performed);
+  EXPECT_DOUBLE_EQ(*playback.performed->StrikeMs(quarter), 1500.0);
 }
 
 TEST(PerformancePlaybackTests, NothingForAnAlignmentOfOtherEvents)
@@ -477,6 +608,16 @@ TEST(PerformancePlaybackTests, PlaysAnOrnamentAsPerformed)
   ASSERT_EQ(together->steps.size(), 2u);
   EXPECT_EQ(together->steps[0].pitches, (std::vector<int>{60, 64}));
   EXPECT_FALSE(PerformedOrnament({{0.0, 100.0, 60, 50}}, 0.0, 1.0, 0.5f));
+  // A grace, then its chord, one of whose notes came late: the chord one
+  // step, held.
+  const auto graced = PerformedOrnament(
+      {{0.0, 250.0, 80, 50}, {230.0, 2000.0, 77, 64}, {330.0, 2000.0, 65, 30}},
+      0.0, 1.0, 64 / 127.f, 230.0);
+  ASSERT_TRUE(graced);
+  ASSERT_EQ(graced->steps.size(), 2u);
+  EXPECT_EQ(graced->steps[0].pitches, std::vector<int>{80});
+  EXPECT_EQ(graced->steps[0].duration, std::chrono::milliseconds{230});
+  EXPECT_EQ(graced->steps[1].pitches, (std::vector<int>{65, 77}));
   // Struck at once: the ornament left out.
   EXPECT_TRUE(StruckAtOnce({{0.0, 100.0, 60, 50}}));
   EXPECT_TRUE(StruckAtOnce({{0.0, 100.0, 60, 50}, {10.0, 100.0, 64, 70}}));

@@ -133,6 +133,24 @@ RecordingTimeline::PositionAt(double seconds) const
   return Position{beat.tick + ticks, beat.writtenTick + ticks};
 }
 
+std::optional<int> RecordingTimeline::TickAt(double seconds) const
+{
+  if (m_beats.empty())
+    return std::nullopt;
+  const RecordingBeat &last = m_beats.back();
+  if (seconds > last.seconds)
+    return last.tick +
+           static_cast<int>((seconds - last.seconds) / LastPace());
+  const auto position = PositionAt(seconds);
+  return position ? std::make_optional(position->tick) : std::nullopt;
+}
+
+double RecordingTimeline::LastPace() const
+{
+  return SegmentSeconds(m_beats, m_beats.size() - 1) /
+         m_beats.back().beatTicks;
+}
+
 std::optional<double> RecordingTimeline::SecondsAt(int tick) const
 {
   const auto after = std::upper_bound(m_beats.begin(), m_beats.end(), tick,
@@ -176,6 +194,8 @@ std::optional<double> RecordingTimeline::SecondsPerTick(int tick) const
 {
   if (const auto pace = PlayedPace(tick))
     return pace;
+  if (m_usualPace && tick >= m_beats.back().tick && !Skips(tick))
+    return LastPace();
   // The same place in the score as written, in the passes played: their
   // pace, on average.
   const auto bar =

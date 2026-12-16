@@ -161,6 +161,26 @@ TEST(PerformanceAlignerTests, LetsARolledChordSpreadSlowly)
   EXPECT_TRUE(alignment.added.empty());
 }
 
+TEST(PerformanceAlignerTests, TakesANoteHeardAnOctaveOff)
+{
+  // E2 B2 B3 G#3 in triplet eighths, 300 ms apart; the transcription heard
+  // the B2 as a B3, and the B3 as a B2 with a B3 together.
+  constexpr int third = quarter / 3;
+  const std::vector<ScoreEvent> events{{0, {40}, 0},
+                                       {third, {47}, third},
+                                       {2 * third, {59}, 2 * third},
+                                       {3 * third, {56}, 3 * third}};
+  const std::vector<PerformedNote> notes{{1000.0, 2000.0, 40, 40},
+                                         {1300.0, 1310.0, 59, 40},
+                                         {1600.0, 2000.0, 47, 50},
+                                         {1630.0, 2000.0, 59, 45},
+                                         {1900.0, 2200.0, 56, 45}};
+  const auto alignment = AlignPerformance(events, notes, nominalTicksPerMs);
+  EXPECT_EQ(alignment.events[1].notes, std::vector<size_t>{1});
+  EXPECT_DOUBLE_EQ(*alignment.events[1].ms, 1300.0);
+  EXPECT_EQ(alignment.events[3].notes, std::vector<size_t>{4});
+}
+
 TEST(PerformanceAlignerTests, GivesATrillAllItsNotes)
 {
   // A half-note trill on C, then E.
