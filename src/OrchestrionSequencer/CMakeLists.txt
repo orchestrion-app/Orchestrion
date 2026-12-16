@@ -36,6 +36,8 @@ set(MODULE_SRC
     internal/OrnamentGesture.h
     internal/OrnamentSchedule.cpp
     internal/OrnamentSchedule.h
+    GoToRequest.h
+    internal/GoToRequest.cpp
     RecordingTimeline.h
     internal/RecordingTimeline.cpp
     internal/RepeatPasses.cpp

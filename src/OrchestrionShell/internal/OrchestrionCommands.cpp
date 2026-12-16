@@ -162,6 +162,8 @@ const std::vector<ActionCommand> &actionCommands()
        actionIds::loopIn, muse::TranslatableString("orchestrion", "Loop in")},
       {muse::rcommand::Command("command://orchestrion/loop-out"),
        actionIds::loopOut, muse::TranslatableString("orchestrion", "Loop out")},
+      {muse::rcommand::Command("command://orchestrion/go-to"), actionIds::goTo,
+       muse::TranslatableString("orchestrion", "Go to")},
       {muse::rcommand::Command("command://orchestrion/tutorials"),
        "orchestrion-tutorials",
        muse::TranslatableString("orchestrion", "Tutorials")},

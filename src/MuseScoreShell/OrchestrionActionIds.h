@@ -54,6 +54,10 @@ static constexpr const char *togglePedalIndicator =
 static constexpr const char *toggleBarNumbers =
     "orchestrion-view-toggle-bar-numbers";
 
+/** View ▸ Go to…: a bar, a beat, a landmark (see GoToModel). */
+static constexpr const char *goTo = "orchestrion-go-to";
+static constexpr const char *goToUri = "orchestrion://go-to";
+
 //! View ▸ Theme: the two looks Orchestrion ships, gold on mahogany and
 //! silver on slate. They live in MuseScore's "light" and "dark" theme
 //! slots — see src/OrchestrionCommon/OrchestrionPalette.h.

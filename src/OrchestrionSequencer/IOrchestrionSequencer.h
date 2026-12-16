@@ -96,6 +96,7 @@ enum class JumpReason
   Replay,   // the replay rewinds to the take's start
   Realign,  // the staves changed modes: back where the playing ones were
   Recording, // following a recording: where it is, or goes on after a skip
+  GoTo,      // the Go to window: anywhere, maybe off the page
 };
 
 /**

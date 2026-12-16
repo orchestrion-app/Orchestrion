@@ -311,6 +311,9 @@ muse::uicomponents::MenuItem *OrchestrionMenuModel::makeViewMenu()
   barNumbersItem->setChecked(sequencerConfiguration()->barNumbersVisible());
 
   QList<muse::uicomponents::MenuItem *> menu{
+      makeMenuItem(actionIds::goTo,
+                   muse::TranslatableString("appshell/menu/view", "&Go to…")),
+      makeSeparator(),
       jumpAnticipationItem,
       midiIconItem,
       pedalItem,

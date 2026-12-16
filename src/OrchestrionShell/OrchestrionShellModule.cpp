@@ -39,6 +39,7 @@
 #include "rcommand/icommandsregister.h"
 #include "rcommand/icommandsstate.h"
 #include "ui/iuiactionsregister.h"
+#include "view/GoToModel.h"
 #include "view/GradingModel.h"
 #include "view/KeyboardNavigationModel.h"
 #ifdef Q_OS_MAC
@@ -113,6 +114,8 @@ void OrchestrionShellModule::registerUiTypes()
                                        "PlaybackButtonModel");
   qmlRegisterType<TempoModel>("Orchestrion.OrchestrionShell", 1, 0,
                               "TempoModel");
+  qmlRegisterType<GoToModel>("Orchestrion.OrchestrionShell", 1, 0,
+                             "GoToModel");
   qmlRegisterType<GradingModel>("Orchestrion.OrchestrionShell", 1, 0,
                                 "GradingModel");
   qmlRegisterType<MidiKeyboardIconModel>("Orchestrion.OrchestrionShell", 1, 0,
@@ -170,6 +173,9 @@ void OrchestrionShellModule::resolveImports()
     // Which of the session's takes to keep (see TakeRecorder).
     ir->registerQmlUri(muse::Uri("orchestrion://takes/keep"), "Orchestrion",
                        "TakesDialog");
+    // View ▸ Go to…
+    ir->registerQmlUri(muse::Uri(actionIds::goToUri), "Orchestrion",
+                       "GoToDialog");
   }
 
   // The commands that carry Orchestrion's keyboard shortcuts.

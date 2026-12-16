@@ -109,6 +109,8 @@ muse::ui::UiActionList makeActions(
                          muse::shortcuts::CTX_ANY),
       muse::ui::UiAction(actionIds::toggleBarNumbers, muse::ui::UiCtxAny,
                          muse::shortcuts::CTX_ANY),
+      muse::ui::UiAction(actionIds::goTo, muse::ui::UiCtxAny,
+                         muse::shortcuts::CTX_ANY),
       muse::ui::UiAction(actionIds::setGoldTheme, muse::ui::UiCtxAny,
                          muse::shortcuts::CTX_ANY),
       muse::ui::UiAction(actionIds::setSilverTheme, muse::ui::UiCtxAny,

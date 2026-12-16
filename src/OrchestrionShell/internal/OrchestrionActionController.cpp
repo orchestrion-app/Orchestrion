@@ -202,6 +202,20 @@ void OrchestrionActionController::init()
                           !sequencerConfig()->pedalIndicatorVisible());
                     });
 
+  dispatcher()->reg(this, actionIds::goTo,
+                    [this]
+                    {
+                      // One window: brought forward if already open
+                      muse::UriQuery query(actionIds::goToUri);
+                      if (interactive()->isOpened(query.uri()).val)
+                      {
+                        interactive()->raise(query);
+                        return;
+                      }
+                      query.addParam("modal", muse::Val(false));
+                      interactive()->open(query);
+                    });
+
   dispatcher()->reg(this, actionIds::toggleBarNumbers,
                     [this]
                     {

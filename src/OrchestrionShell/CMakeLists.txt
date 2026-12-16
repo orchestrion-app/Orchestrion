@@ -68,6 +68,8 @@ set(MODULE_SRC
   view/ScoreHeadingModel.h
   view/TempoModel.cpp
   view/TempoModel.h
+  view/GoToModel.cpp
+  view/GoToModel.h
   view/GradingModel.cpp
   view/GradingModel.h
   view/MidiKeyboardIconModel.cpp
