@@ -206,6 +206,9 @@ public:
    */
   virtual std::shared_ptr<const RecordingTimeline>
   PlayPerformance(Performance performance) = 0;
+  /** What PlayPerformance last returned. */
+  virtual std::shared_ptr<const RecordingTimeline>
+  PerformanceTimeline() const = 0;
 
   /** How the performance played a note of the score. */
   struct PerformedNoteInfo

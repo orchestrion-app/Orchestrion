@@ -91,6 +91,11 @@ public:
   PlayPerformance(Performance performance) override;
   std::optional<PerformedNoteInfo> HowPerformed(int tick,
                                                 int pitch) const override;
+  std::shared_ptr<const RecordingTimeline>
+  PerformanceTimeline() const override
+  {
+    return m_performanceTimeline;
+  }
 
 private:
   /** Runs `task` on the sequencer, on the play thread. */
@@ -131,5 +136,6 @@ private:
   muse::async::Channel<IGestureInput::Gesture> m_gestures;
   /** The performance played, as the sequencer has it: main thread's. */
   std::shared_ptr<const PerformedScore> m_performed;
+  std::shared_ptr<const RecordingTimeline> m_performanceTimeline;
 };
 } // namespace dgk
