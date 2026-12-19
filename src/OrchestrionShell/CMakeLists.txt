@@ -130,6 +130,8 @@ elseif (OS_IS_MAC)
   )
 endif()
 
+list(APPEND MODULE_LINK OrchestrionSequencer)
+
 setup_module()
 
 if (MUSE_ENABLE_UNIT_TESTS)
