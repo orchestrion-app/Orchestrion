@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 
 namespace dgk
 {
@@ -126,22 +127,44 @@ void PlayedLog::Write(const std::string &path,
   {
     std::fprintf(f, "# The notes played: bar, beat (in quarters), hand, pitch, "
                     "ms after the chord's strike, ms long, velocity.\n");
-    std::vector<Note> notes = m_notes;
-    std::stable_sort(notes.begin(), notes.end(),
-                     [&](const Note &a, const Note &b)
-                     {
-                       return std::tie(a.tick, a.isLeftHand, a.onMs, a.pitch) <
-                              std::tie(b.tick, b.isLeftHand, b.onMs, b.pitch);
-                     });
-    for (const Note &note : notes)
+    // In the order printed: two notes sent within the same millisecond (a
+    // chord's own note and a grace's, say) must not swap lines with the
+    // sub-millisecond jitter of when each was sent.
+    struct Printed
+    {
+      const Note *note;
+      long onsetMs;
+      long lengthMs; // The longest while still sounding.
+    };
+    std::vector<Printed> notes;
+    notes.reserve(m_notes.size());
+    for (const Note &note : m_notes)
     {
       const auto strike = m_strikes.find(note.tick);
-      const double from = strike == m_strikes.end() ? note.onMs : strike->second;
+      const double from =
+          strike == m_strikes.end() ? note.onMs : strike->second;
+      notes.push_back({&note, Round(note.onMs - from),
+                       note.offMs ? Round(*note.offMs - note.onMs)
+                                  : std::numeric_limits<long>::max()});
+    }
+    std::sort(notes.begin(), notes.end(),
+              [](const Printed &a, const Printed &b)
+              {
+                return std::tie(a.note->tick, a.note->isLeftHand, a.onsetMs,
+                                a.note->pitch, a.note->track, a.lengthMs,
+                                a.note->velocity) <
+                       std::tie(b.note->tick, b.note->isLeftHand, b.onsetMs,
+                                b.note->pitch, b.note->track, b.lengthMs,
+                                b.note->velocity);
+              });
+    for (const Printed &printed : notes)
+    {
+      const Note &note = *printed.note;
       std::fprintf(f, "%s %s %-4s %+5ld ", placeText(note.tick).c_str(),
                    note.isLeftHand ? "L" : "R",
-                   PitchName(note.pitch).c_str(), Round(note.onMs - from));
+                   PitchName(note.pitch).c_str(), printed.onsetMs);
       if (note.offMs)
-        std::fprintf(f, "%5ld", Round(*note.offMs - note.onMs));
+        std::fprintf(f, "%5ld", printed.lengthMs);
       else
         std::fprintf(f, "    -");
       std::fprintf(f, " v%d\n", note.velocity);
