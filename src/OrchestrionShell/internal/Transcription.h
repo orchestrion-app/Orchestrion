@@ -27,6 +27,9 @@
 
 namespace dgk
 {
+/** The version of a transcription file this version of Orchestrion reads. */
+inline constexpr int kTranscriptionVersion = 1;
+
 /**
  * A recording's notes, transcribed: what the automatic player plays the
  * score as (IOrchestrionSequencer::PlayPerformance).

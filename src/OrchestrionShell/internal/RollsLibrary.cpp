@@ -18,6 +18,7 @@
  */
 #include "RollsLibrary.h"
 #include "OrchestrionShell/RollsLink.h"
+#include "Transcription.h"
 
 #include <log.h>
 
@@ -105,6 +106,14 @@ QString joined(const QJsonArray &credits, bool namesOnly)
     parts << (namesOnly || role.isEmpty() ? name : role + ' ' + name);
   }
   return parts.join(namesOnly ? ", " : "; ");
+}
+
+/** Whether the data is a performance this version reads. */
+bool isPerformance(const QByteArray &data)
+{
+  const QJsonObject root = QJsonDocument::fromJson(data).object();
+  return root.value("version").toInt() == kTranscriptionVersion &&
+         !root.value("notes").toArray().isEmpty();
 }
 } // namespace
 
@@ -259,6 +268,25 @@ bool RollsLibrary::parseIndex(const QByteArray &json,
       recordings[piece.key()].push_back({performer, url, syncUrl});
     }
   m_recordings = std::move(recordings);
+
+  // The performances, by piece id: fetched into the app's data when missing.
+  QHash<QString, QUrl> performances;
+  const QJsonObject links = root.value("performances").toObject();
+  for (auto it = links.begin(); it != links.end(); ++it)
+  {
+    const QString id = it.key();
+    const QString path = it.value().toString();
+    // The id names the local file: nothing else than what the index promises.
+    if (!isRollsId(id) || path.isEmpty())
+      continue;
+    // Fetched by the app: only from the index's site.
+    const QUrl resolved = indexUrl.resolved(QUrl{path});
+    if (resolved.scheme() == indexUrl.scheme() &&
+        resolved.host() == indexUrl.host() &&
+        resolved.port() == indexUrl.port() && resolved.path().endsWith(".json"))
+      performances.insert(id, resolved);
+  }
+  m_performances = std::move(performances);
   return true;
 }
 
@@ -319,6 +347,7 @@ QNetworkAccessManager &RollsLibrary::network()
 void RollsLibrary::refresh()
 {
   ensureLoaded();
+  fetchPerformances();
   if (m_fetching)
     return;
   const QDateTime now = QDateTime::currentDateTimeUtc();
@@ -365,6 +394,7 @@ void RollsLibrary::onIndexFetched(QNetworkReply *reply)
   }
   if (writeFile(indexPath(), json))
     writeFile(indexSourcePath(), m_indexUrl.toString().toUtf8());
+  fetchPerformances();
   m_scoresChanged.notify();
   m_indexFetched.send(true);
 }
@@ -505,5 +535,57 @@ void RollsLibrary::fetchSync(const QString &pieceId, const QString &videoId,
 muse::async::Channel<QString> RollsLibrary::syncFetched() const
 {
   return m_syncFetched;
+}
+
+QString RollsLibrary::performancePath(const QString &pieceId) const
+{
+  return TranscriptionPath(
+      globalConfiguration()->userAppDataPath().toQString(), pieceId);
+}
+
+void RollsLibrary::fetchPerformances()
+{
+  ensureLoaded();
+  for (auto it = m_performances.begin(); it != m_performances.end(); ++it)
+  {
+    const QString id = it.key();
+    const QString path = performancePath(id);
+    // Never replaced: a performance there may be one's own, corrected.
+    if (m_performanceFetches.contains(id) || QFileInfo::exists(path))
+      continue;
+    m_performanceFetches.insert(id);
+    QNetworkReply *const reply = network().get(makeRequest(it.value()));
+    QObject::connect(reply, &QNetworkReply::finished,
+                     [this, reply, id, path]
+                     { onPerformanceFetched(reply, id, path); });
+  }
+}
+
+void RollsLibrary::onPerformanceFetched(QNetworkReply *reply,
+                                        const QString &id, const QString &path)
+{
+  reply->deleteLater();
+  if (reply->error() != QNetworkReply::NoError)
+  {
+    // Offline, most likely: asked again the next time.
+    m_performanceFetches.remove(id);
+    LOGI() << "Could not fetch the performance of " << id << ": "
+           << reply->errorString().toStdString();
+    return;
+  }
+  const QByteArray data = reply->readAll();
+  if (!isPerformance(data))
+  {
+    LOGW() << "Not a performance this version reads: "
+           << reply->url().toString();
+    return;
+  }
+  if (writeFile(path, data))
+    m_performanceFetched.send(id);
+}
+
+muse::async::Channel<QString> RollsLibrary::performanceFetched() const
+{
+  return m_performanceFetched;
 }
 } // namespace dgk

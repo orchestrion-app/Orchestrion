@@ -637,6 +637,8 @@ void ScoreShelfModel::load()
   projectSession()->projectChanged().onNotify(this, [this]
                                               { onCurrentProjectChanged(); });
   rollsLibrary()->scoresChanged().onNotify(this, [this] { reload(); });
+  rollsLibrary()->performanceFetched().onReceive(
+      this, [this](const QString &) { reload(); });
   rollsLibrary()->downloadFinished().onReceive(
       this, [this](const QString &id, bool ok) { onDownloadFinished(id, ok); });
   rollsLibrary()->indexFetched().onReceive(this, [this](bool ok)

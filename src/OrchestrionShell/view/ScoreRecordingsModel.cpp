@@ -91,6 +91,14 @@ void ScoreRecordingsModel::load()
                                             else
                                               updateTempoCurve();
                                           });
+  rollsLibrary()->performanceFetched().onReceive(
+      this,
+      [this](const QString &pieceId)
+      {
+        // The transcription of the open score, read again.
+        if (pieceId == m_pieceId)
+          update();
+      });
   m_end.reachedEnd().onNotify(this,
                               [this]
                               {

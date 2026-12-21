@@ -102,7 +102,10 @@ struct ScoreRecording
  * fetched again by refresh(). A score is downloaded when it is first opened,
  * into the user's application data (not their documents: it is Orchestrion
  * that manages these files). A newer version is never downloaded unasked:
- * someone who practised a score must find it as they left it.
+ * someone who practised a score must find it as they left it. The
+ * performances the index lists are fetched into the same data, where a
+ * transcription is read from, unless one is there already: a performance may
+ * be one's own, corrected, and is never replaced.
  */
 class IRollsLibrary : MODULE_GLOBAL_EXPORT_INTERFACE
 {
@@ -171,5 +174,12 @@ public:
                          const QUrl &url) = 0;
   /** A sync was fetched, changed: the piece's id. */
   virtual muse::async::Channel<QString> syncFetched() const = 0;
+
+  /**
+   * A performance the index lists was downloaded, new: the piece's id. One
+   * already on this computer is never replaced, so this is only for a
+   * performance there wasn't.
+   */
+  virtual muse::async::Channel<QString> performanceFetched() const = 0;
 };
 } // namespace dgk

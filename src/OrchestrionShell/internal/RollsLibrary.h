@@ -38,7 +38,9 @@ namespace dgk
  * IRollsLibrary over HTTPS, with its files in `<user app data>/rolls/`:
  * `index.json` (the last index fetched, as it was), `scores/<id>.mxl`,
  * `downloaded.json`, which says what version of each score was downloaded,
- * and `sync/<piece id>/<video id>.json`.
+ * and `sync/<piece id>/<video id>.json`. The performances the index lists are
+ * fetched into `<user app data>/performances/`, where a transcription is read
+ * from, unless one is there already.
  *
  * The index's address can be changed with the ORCHESTRION_ROLLS_URL
  * environment variable (which --rolls-url sets), for testing against a local
@@ -78,6 +80,7 @@ public:
   void fetchSync(const QString &pieceId, const QString &videoId,
                  const QUrl &url) override;
   muse::async::Channel<QString> syncFetched() const override;
+  muse::async::Channel<QString> performanceFetched() const override;
 
 private:
   QString directory() const;
@@ -104,6 +107,13 @@ private:
   void onScoreFetched(QNetworkReply *reply, const QString &id,
                       const QString &version);
 
+  /** Where a piece's performance is kept, read from as a transcription. */
+  QString performancePath(const QString &pieceId) const;
+  /** Fetches the performances the index lists that aren't here yet. */
+  void fetchPerformances();
+  void onPerformanceFetched(QNetworkReply *reply, const QString &pieceId,
+                            const QString &path);
+
   std::unique_ptr<QNetworkAccessManager> m_network;
   const QUrl m_indexUrl;
 
@@ -115,6 +125,10 @@ private:
   mutable QHash<QString, QString> m_downloaded;
   /** The pieces' ids of the bundled scores, by file name. */
   mutable QHash<QString, QString> m_bundledIds;
+  /**
+   * The performances the index lists, by piece id: where each is fetched from.
+   */
+  mutable QHash<QString, QUrl> m_performances;
 
   bool m_fetching = false;
   /** When the index was last asked for, whether that worked or not. */
@@ -122,10 +136,13 @@ private:
   QSet<QString> m_downloading;
   /** The syncs fetched, or being, this session: their paths. */
   QSet<QString> m_syncsFetched;
+  /** The performances fetched, or being, this session: their pieces' ids. */
+  QSet<QString> m_performanceFetches;
 
   muse::async::Notification m_scoresChanged;
   muse::async::Channel<bool> m_indexFetched;
   muse::async::Channel<QString, bool> m_downloadFinished;
   muse::async::Channel<QString> m_syncFetched;
+  muse::async::Channel<QString> m_performanceFetched;
 };
 } // namespace dgk

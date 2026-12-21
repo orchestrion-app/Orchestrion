@@ -28,11 +28,6 @@
 
 namespace dgk
 {
-namespace
-{
-constexpr int kTranscriptionVersion = 1;
-}
-
 QString TranscriptionPath(const QString &userDataPath, const QString &pieceId)
 {
   return userDataPath + "/performances/" + pieceId + ".json";
