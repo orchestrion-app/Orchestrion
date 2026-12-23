@@ -76,6 +76,10 @@ static constexpr const char *hearNext = "orchestrion-hear-next";
 static constexpr const char *goTo = "orchestrion-go-to";
 static constexpr const char *goToUri = "orchestrion://go-to";
 
+/** File ▸ Transpose…: the whole score by a named interval (TransposeModel). */
+static constexpr const char *scoreTranspose = "orchestrion-score-transpose";
+static constexpr const char *scoreTransposeUri = "orchestrion://score/transpose";
+
 /** Where the window comparing with the recording opens. */
 static constexpr const char *recordingComparisonUri =
     "orchestrion://recording/compare";

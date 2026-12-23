@@ -71,6 +71,7 @@ private:
   PlayMode playMode() const override;
   void setPlayMode(PlayMode mode) override;
   muse::async::Notification playModeChanged() const override;
+  void scoreEdited() override;
 
   void setSequencer(IOrchestrionSequencerPtr sequencer);
   /**

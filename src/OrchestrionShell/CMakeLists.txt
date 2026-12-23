@@ -77,6 +77,8 @@ set(MODULE_SRC
   view/TempoModel.h
   view/GoToModel.cpp
   view/GoToModel.h
+  view/TransposeModel.cpp
+  view/TransposeModel.h
   view/GradingModel.cpp
   view/GradingModel.h
   view/MidiKeyboardIconModel.cpp

@@ -231,6 +231,18 @@ void OrchestrionActionController::init()
                       query.addParam("modal", muse::Val(false));
                       interactive()->open(query);
                     });
+  dispatcher()->reg(this, actionIds::scoreTranspose,
+                    [this]
+                    {
+                      // One window: brought forward if already open
+                      muse::UriQuery query(actionIds::scoreTransposeUri);
+                      if (interactive()->isOpened(query.uri()).val)
+                      {
+                        interactive()->raise(query);
+                        return;
+                      }
+                      interactive()->open(query);
+                    });
   dispatcher()->reg(this, actionIds::compareRecording,
                     [this]
                     {

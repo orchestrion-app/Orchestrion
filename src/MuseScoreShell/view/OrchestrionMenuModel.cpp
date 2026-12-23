@@ -275,6 +275,13 @@ OrchestrionMenuModel::makeFileMenu(bool withSaveItem)
         muse::TranslatableString("appshell/menu/file", "Save &as…")));
   }
 
+  // Not gated on withSaveItem like the save items: transposing serves the
+  // session too, and the close prompt offers to save the result.
+  menu.append(makeSeparator());
+  menu.append(makeMenuItem(
+      actionIds::scoreTranspose,
+      muse::TranslatableString("appshell/menu/file", "&Transpose…")));
+
   return makeMenu(muse::TranslatableString("appshell/menu/file", "&File"), menu,
                   "menu-orchestrion-file");
 }

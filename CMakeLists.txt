@@ -275,6 +275,7 @@ qt_add_qml_module(Orchestrion
     QML_FILES "src/qml/BuiltInEffectDialog.qml"
     QML_FILES "src/qml/LatencyDialog.qml"
     QML_FILES "src/qml/GoToDialog.qml"
+    QML_FILES "src/qml/TransposeDialog.qml"
     QML_FILES "src/qml/RecordingComparisonDialog.qml"
     QML_FILES "src/qml/GlitchToast.qml"
     QML_FILES "src/qml/EffectHeader.qml"

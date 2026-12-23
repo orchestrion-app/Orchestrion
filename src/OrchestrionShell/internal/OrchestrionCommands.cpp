@@ -18,7 +18,13 @@
  */
 #include "OrchestrionCommands.h"
 #include "MuseScoreShell/OrchestrionActionIds.h"
+#include "OrchestrionShell/view/TransposeModel.h"
 
+#include <engraving/dom/chord.h>
+#include <engraving/dom/masterscore.h>
+#include <engraving/dom/measure.h>
+#include <engraving/dom/note.h>
+#include <engraving/dom/segment.h>
 #include <notation/imasternotation.h>
 #include <notation/inotation.h>
 #include <notation/inotationundostack.h>
@@ -81,6 +87,10 @@ const muse::rcommand::Command
 const muse::rcommand::Command
     midiDeviceCommand("command://orchestrion/midi-device");
 const muse::rcommand::Command latencyCommand("command://orchestrion/latency");
+// Tests and automation: transposes the whole score, as File ▸ Transpose…
+// does, without opening the dialog; answers with what moved
+const muse::rcommand::Command
+    transposeCommand("command://orchestrion/transpose");
 
 muse::Ret virtualKeyboardInUseRet(bool inUse)
 {
@@ -113,6 +123,31 @@ QString stringParam(const muse::rcommand::Params &params, const char *name)
 {
   const auto it = params.find(name);
   return it == params.end() ? QString() : it->second.toQString();
+}
+
+/**
+ * The pitch of the score's first note, -1 if it has none: what a transpose
+ * moves, for the transpose command's answer.
+ */
+int firstNotePitch(const mu::engraving::MasterScore *score)
+{
+  if (!score || !score->firstMeasure())
+    return -1;
+  for (const mu::engraving::Segment *s = score->firstMeasure()->first(); s;
+       s = s->next1())
+  {
+    for (mu::engraving::track_idx_t t = 0; t < score->ntracks(); ++t)
+    {
+      const mu::engraving::EngravingItem *const e = s->element(t);
+      if (!e || !e->isChord())
+        continue;
+      const std::vector<mu::engraving::Note *> notes =
+          mu::engraving::toChord(e)->notes();
+      if (!notes.empty())
+        return notes.front()->pitch();
+    }
+  }
+  return -1;
 }
 
 QString controlParam(const muse::rcommand::Params &params)
@@ -164,6 +199,11 @@ const std::vector<ActionCommand> &actionCommands()
        actionIds::loopOut, muse::TranslatableString("orchestrion", "Loop out")},
       {muse::rcommand::Command("command://orchestrion/go-to"), actionIds::goTo,
        muse::TranslatableString("orchestrion", "Go to")},
+      // Opens the Transpose dialog (File ▸ Transpose…); transposing itself
+      // without the dialog is command://orchestrion/transpose
+      {muse::rcommand::Command("command://orchestrion/transpose-dialog"),
+       actionIds::scoreTranspose,
+       muse::TranslatableString("orchestrion", "Transpose…")},
       {muse::rcommand::Command("command://orchestrion/compare-recording"),
        actionIds::compareRecording,
        muse::TranslatableString("orchestrion", "Compare with the recording")},
@@ -199,7 +239,7 @@ OrchestrionCommandsRegister::commandList() const
         demoCaptionCommand,      demoKeyPressCommand, demoKeyReleaseCommand,
         waitUntilStoppedCommand, staffModeCommand,    undoCommand,
         midiNoteCommand,         midiPedalCommand,    midiDeviceCommand,
-        latencyCommand};
+        latencyCommand,          transposeCommand};
     for (const ActionCommand &ac : actionCommands())
       list.push_back(ac.command);
     return list;
@@ -358,6 +398,30 @@ OrchestrionCommandsRegister::commandInfoList() const
                                  "staves' modes, ...)"),
         muse::rcommand::InputSchema(), muse::rcommand::Decoration());
     list.emplace_back(
+        transposeCommand, muse::TranslatableString("orchestrion", "Transpose"),
+        muse::TranslatableString(
+            "orchestrion",
+            "Transposes the whole score by a named interval, as the "
+            "Transpose dialog does; answers with the first note's pitch "
+            "before and after, and the undo stack's state"),
+        muse::rcommand::InputSchema(
+            {{"interval",
+              muse::rcommand::Arg(muse::rcommand::DataType::Integer,
+                                  u"The interval's index in engraving's "
+                                  u"Interval::allIntervals (0 perfect unison, "
+                                  u"4 major second, 25 perfect octave)")},
+             {"up", muse::rcommand::Arg(muse::rcommand::DataType::Boolean,
+                                        u"Up (default) or down")},
+             {"keys", muse::rcommand::Arg(muse::rcommand::DataType::Boolean,
+                                           u"Transpose the key signatures")},
+             {"chordNames",
+              muse::rcommand::Arg(muse::rcommand::DataType::Boolean,
+                                  u"Transpose the chord symbols")},
+             {"doubleSharpsFlats",
+              muse::rcommand::Arg(muse::rcommand::DataType::Boolean,
+                                  u"Allow double sharps and flats")}}),
+        muse::rcommand::Decoration());
+    list.emplace_back(
         waitUntilStoppedCommand,
         muse::TranslatableString("orchestrion", "Wait until stopped"),
         muse::TranslatableString("orchestrion",
@@ -480,6 +544,43 @@ void OrchestrionCommands::registerHandlers()
                                       "nothing to undo");
               stack->undo(nullptr);
               return muse::make_ok();
+            });
+  // Tests and automation: the Transpose dialog's transpose, without the dialog
+  onRequest(transposeCommand,
+            [this](const muse::rcommand::Params &params)
+            {
+              const auto intParam = [&params](const char *name, int fallback)
+              {
+                const auto it = params.find(name);
+                return it == params.end() ? fallback : it->second.toInt();
+              };
+              const auto boolParam = [&params](const char *name, bool fallback)
+              {
+                const auto it = params.find(name);
+                return it == params.end() ? fallback : it->second.toBool();
+              };
+              const auto master = projectSession()->masterNotation();
+              const int pitchBefore =
+                  firstNotePitch(master ? master->masterScore() : nullptr);
+              TransposeModel model;
+              if (!model.transpose(intParam("interval", 0),
+                                   boolParam("up", true),
+                                   boolParam("keys", true),
+                                   boolParam("chordNames", true),
+                                   boolParam("doubleSharpsFlats", false)))
+                return muse::make_ret(muse::Ret::Code::UnknownError,
+                                      model.error());
+              const int pitchAfter =
+                  firstNotePitch(master ? master->masterScore() : nullptr);
+              const auto stack =
+                  master ? master->notation()->undoStack() : nullptr;
+              muse::Ret ret = muse::make_ok();
+              ret.setText(
+                  "firstPitch=" + std::to_string(pitchBefore) + "->" +
+                  std::to_string(pitchAfter) +
+                  " canUndo=" + (stack && stack->canUndo() ? "1" : "0") +
+                  " clean=" + (stack && stack->isStackClean() ? "1" : "0"));
+              return ret;
             });
   onRequest(midiNoteCommand,
             [this](const muse::rcommand::Params &params)

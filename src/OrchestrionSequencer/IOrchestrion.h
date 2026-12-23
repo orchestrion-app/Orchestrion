@@ -60,5 +60,12 @@ public:
   virtual PlayMode playMode() const = 0;
   virtual void setPlayMode(PlayMode mode) = 0;
   virtual muse::async::Notification playModeChanged() const = 0;
+
+  /**
+   * The score's notes were edited outside the sequencer (transposed, ...):
+   * rebuild the sequencer on the new notes, resuming where the player was.
+   * On the main thread.
+   */
+  virtual void scoreEdited() = 0;
 };
 } // namespace dgk

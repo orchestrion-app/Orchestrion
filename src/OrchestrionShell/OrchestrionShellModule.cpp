@@ -45,6 +45,7 @@
 #include "view/GoToModel.h"
 #include "view/GradingModel.h"
 #include "view/KeyboardNavigationModel.h"
+#include "view/TransposeModel.h"
 #ifdef Q_OS_MAC
 #include "view/MacOSWindowChrome.h"
 #endif
@@ -126,6 +127,8 @@ void OrchestrionShellModule::registerUiTypes()
                               "TempoModel");
   qmlRegisterType<GoToModel>("Orchestrion.OrchestrionShell", 1, 0,
                              "GoToModel");
+  qmlRegisterType<TransposeModel>("Orchestrion.OrchestrionShell", 1, 0,
+                                  "TransposeModel");
   qmlRegisterType<GradingModel>("Orchestrion.OrchestrionShell", 1, 0,
                                 "GradingModel");
   qmlRegisterType<MidiKeyboardIconModel>("Orchestrion.OrchestrionShell", 1, 0,
@@ -188,6 +191,9 @@ void OrchestrionShellModule::resolveImports()
     // View ▸ Go to…
     ir->registerQmlUri(muse::Uri(actionIds::goToUri), "Orchestrion",
                        "GoToDialog");
+    // File ▸ Transpose…
+    ir->registerQmlUri(muse::Uri(actionIds::scoreTransposeUri), "Orchestrion",
+                       "TransposeDialog");
     // Development ▸ Compare with the recording…
     ir->registerQmlUri(muse::Uri(actionIds::recordingComparisonUri),
                        "Orchestrion", "RecordingComparisonDialog");

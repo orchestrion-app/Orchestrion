@@ -100,6 +100,13 @@ std::optional<Tick> Orchestrion::resumeTick() const
   return tick;
 }
 
+void Orchestrion::scoreEdited()
+{
+  // Like the ornament-mode switch: the sequencer was built on the score's
+  // old notes, so rebuild it on the new ones, resuming where the player was.
+  rebuildSequencer(m_sequencer ? resumeTick() : std::nullopt);
+}
+
 void Orchestrion::rebuildSequencer(std::optional<Tick> resumeTick)
 {
   const auto masterNotation = projectSession()->masterNotation();
@@ -117,13 +124,18 @@ void Orchestrion::rebuildSequencer(std::optional<Tick> resumeTick)
     return;
   }
 
+  mu::engraving::MasterScore *const master = masterNotation->masterScore();
+  // Whether the score was already modified going in: the rebuild itself is
+  // not a modification of the user's score, but edits made before it (a
+  // transposition, ...) must stay marked as unsaved.
+  const bool stackWasClean = !master || master->undoStack()->isClean();
+
   // Unroll the score's repeats into the score itself, so every pass is
   // its own engraved passage: the deviation ribbon, beat grid and
   // layout warp then carry through repeats without folding passes onto
   // the same bars. Decided once per loaded score, before the sequencer
   // reads it (so switching grading applies at the next loaded score).
-  if (mu::engraving::MasterScore *const master = masterNotation->masterScore();
-      master && master != m_unrollDecided)
+  if (master && master != m_unrollDecided)
   {
     m_unrollDecided = master;
     if (sequencerConfig()->unrollRepeatsEnabled())
@@ -166,9 +178,11 @@ void Orchestrion::rebuildSequencer(std::optional<Tick> resumeTick)
     proxy->GoToPosition(*resumeTick, JumpReason::Rewind);
   setSequencer(proxy);
 
-  // Unrolling the repeats is not a modification of the user's score.
-  if (const auto notation = projectSession()->masterNotation())
-    notation->masterScore()->undoStack()->markClean();
+  // Unrolling the repeats is not a modification of the user's score (it
+  // marks the stack clean itself): only restore the clean state when the
+  // score was clean going in, so edits made before the rebuild stay marked.
+  if (stackWasClean && master)
+    master->undoStack()->markClean();
 }
 
 void Orchestrion::setSequencer(IOrchestrionSequencerPtr sequencer)
